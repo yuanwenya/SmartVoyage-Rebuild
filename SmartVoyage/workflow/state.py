@@ -1,0 +1,13 @@
+from typing import TypedDict
+
+
+class State(TypedDict, total=False):  # 各节点只返回本步产生的字段。
+    prompt: str
+    previous: str  # 本轮固定的历史，恢复时不重新拼接。
+    intents: list[str]  # 也是最终正文的展示顺序。
+    queries: dict[str, str]
+    results: dict[str, tuple[str, str]]  # 意图 → (状态, 正文)。
+    agents: list[str]  # 按分发顺序记录，允许同一个票务专家出现多次。
+    context: str  # 仅汇入已完成的前置查询。
+    text: str
+    status: str  # 早期追问、拒绝或最终汇总时才写入。

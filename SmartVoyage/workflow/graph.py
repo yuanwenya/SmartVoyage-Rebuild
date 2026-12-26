@@ -1,0 +1,62 @@
+from pathlib import Path
+from langgraph.graph import START, END, StateGraph
+from langgraph.checkpoint.sqlite import SqliteSaver
+from .state import State
+from .nodes import Nodes
+
+DB = Path(__file__).resolve().parents[1] / "runtime" / "workflow.sqlite"
+
+
+def planned(s: State):
+    if "status" in s:
+        return END  # 缺参、越界和非法意图不分发。
+    return "query" if any(i not in ("order", "attraction") for i in s["intents"]) else "collect"
+
+
+def remaining(s: State):
+    for name in ("order", "attraction"):
+        if name in s["intents"] and name not in s["results"]:
+            return name  # 跳过已执行或已明确禁止的任务。
+    return "finish"
+
+
+def build(nodes: Nodes, saver=None, pause=None):
+    graph = StateGraph(State)
+    for name in ("plan", "query", "collect", "order", "attraction", "finish"):
+        graph.add_node(name, getattr(nodes, name))
+    graph.add_edge(START, "plan")
+    graph.add_conditional_edges("plan", planned, [END, "query", "collect"])
+    graph.add_edge("query", "collect")
+    graph.add_conditional_edges("collect", remaining, ["order", "attraction", "finish"])
+    graph.add_conditional_edges("order", remaining, ["attraction", "finish"])
+    graph.add_edge("attraction", "finish")
+    graph.add_edge("finish", END)
+    return graph.compile(checkpointer=saver, interrupt_after=pause)
+
+
+def run(nodes, inputs, thread_id=None, resume=False):
+    if thread_id is None:
+        if resume:
+            raise ValueError("恢复需要运行编号")
+        return build(nodes).invoke(inputs)  # 本地入口不保存用户对话。
+    DB.parent.mkdir(parents=True, exist_ok=True)
+    config = {"configurable": {"thread_id": thread_id}}
+    with SqliteSaver.from_conn_string(str(DB)) as saver:
+        graph = build(nodes, saver)
+        snapshot = graph.get_state(config)
+        if resume:
+            if not snapshot.next and "status" in snapshot.values:
+                return snapshot.values  # 图已完成，MySQL 尚未提交。
+            if snapshot.next not in (("query",), ("collect",), ("attraction",), ("finish",)):
+                raise RuntimeError("缺少安全检查点或订单执行结果未知")
+            # 恢复不允许触发新的订单调用，也不重发已提交但尚未保存回执的订单。
+            if "order" in snapshot.values["intents"] and "order" not in snapshot.values["results"]:
+                raise RuntimeError("中断订单须核实")
+        elif snapshot.values or snapshot.next:
+            raise RuntimeError("运行编号已经使用")
+        return graph.invoke(None if resume else inputs, config, durability="sync")
+
+
+def discard(thread_id):
+    with SqliteSaver.from_conn_string(str(DB)) as saver:
+        saver.delete_thread(thread_id)  # MySQL 终态提交后再清理。
