@@ -1,0 +1,18 @@
+[llm]
+model = deepseek-chat
+base_url = https://api.deepseek.com
+temperature = 0.1
+
+[mysql]
+host = localhost
+port = 3309
+user = voyage_app
+database = travel_rag
+
+[logger]
+# 相对日志路径以包目录为起点。
+log_file = logs/app.log
+
+[weather]
+# 可选的和风主机，密钥只写在本地环境中。
+api_host =

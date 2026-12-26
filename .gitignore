@@ -1,0 +1,57 @@
+# ---- 环境与密钥 ----
+.env
+.env.local
+.env.*.local
+config.ini
+
+# ---- Python ----
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# ---- 日志与运行时 ----
+logs/
+*.log
+runtime/
+.streamlit/
+
+# ---- 数据库卷 ----
+docker/volumes/
+
+# ---- IDE / 系统 ----
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 外层仓库也要忽略嵌套包中的本地数据卷和 Python 缓存。
+**/docker/volumes/
+*.py[cod]
+
+# Public source distribution
+.env.*
+!.env.example
+*.ini
+*.ini.*
+!config.ini.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
+*.db
+*.db-*
+*.zip
+*.bak
+*.dump
+releases/
+.uv-cache/
+credentials*.json
+secrets*.json
