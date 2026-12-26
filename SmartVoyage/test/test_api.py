@@ -1,0 +1,169 @@
+"""E02 集成回归。使用独立的随机测试用户，结束后只清理这些用户创建的数据。"""
+import json
+import secrets
+import unittest
+from unittest.mock import patch, Mock
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
+from SmartVoyage import main as cli
+from SmartVoyage.api.main import app
+from SmartVoyage.api import auth
+from SmartVoyage.api.routes import runs
+from SmartVoyage.services import chat, session
+from SmartVoyage.services.storage import transaction, cache
+from SmartVoyage.test.test_main import plan
+
+
+class ApiTests(unittest.TestCase):
+    def setUp(self):
+        self.prefix = "it_" + uuid4().hex
+        self.client = TestClient(app, client=(self.prefix, 9000))
+        self.addCleanup(self.client.close)
+        self.users, self.tokens = [], []
+        self.addCleanup(self.clean)
+        self.data = dict(username=self.prefix, password=secrets.token_urlsafe(20))
+        self.a = self.account(self.data)
+
+    def account(self, data):
+        signup = self.client.post("/auth/register", json=data)
+        self.assertEqual(signup.status_code, 201)
+        self.users.append(signup.json()["user_id"])
+        return self.login(data)
+
+    def login(self, data):
+        r = self.client.post("/auth/login", json=data)
+        self.assertEqual(r.status_code, 200)
+        token = r.json()["access_token"]
+        self.tokens.append(auth.token_key(token))
+        return {"Authorization": "Bearer " + token}
+
+    def clean(self):
+        keys = self.tokens + ["sv:limit:" + name + ":" + self.prefix for name in ("register", "login")]
+        with transaction() as cur:
+            for uid in self.users:
+                keys.extend(["sv:limit:run:" + uid, "sv:limit:session:" + uid])
+                cur.execute("DELETE m FROM sv_messages m JOIN sv_runs r ON m.run_id=r.id "
+                            "JOIN sv_sessions s ON r.session_id=s.id WHERE s.user_id=%s", (uid,))
+                cur.execute("DELETE r FROM sv_runs r JOIN sv_sessions s ON r.session_id=s.id WHERE s.user_id=%s", (uid,))
+                cur.execute("DELETE FROM sv_sessions WHERE user_id=%s", (uid,))
+                cur.execute("DELETE FROM sv_users WHERE id=%s", (uid,))
+        cache.delete(*keys)
+
+    def ask(self, prompt="杭州景点", **kw):
+        r = self.client.post("/runs", json=dict(prompt=prompt, **kw), headers=self.a)
+        self.assertEqual(r.status_code, 202)
+        self.assertEqual(r.json()["status"], "queued")
+        result = self.client.get(r.headers["location"], headers=self.a).json()
+        self.assertEqual(result["run_id"], r.json()["run_id"])
+        return result
+
+    def test_events(self):
+        def answer(*args, preview, **kwargs):
+            preview(0, "晴。")
+            preview(0, "晴。微风。")
+            return chat.Answer("晴。微风。", [])
+        with patch.object(chat, "chat", side_effect=answer) as fn:
+            path = "/runs/" + self.ask()["run_id"] + "/events"
+            self.assertEqual(self.client.get(path).status_code, 401)
+            other = self.account(dict(self.data, username=self.prefix+"b"))
+            self.assertEqual(self.client.get(path, headers=other).status_code, 404)
+            response = self.client.get(path, headers=self.a)
+            lines = response.text.splitlines()
+            self.assertEqual([l[7:] for l in lines if l.startswith("event: ")],
+                             ["status","status","preview","preview","result","done"])
+            ids = [l[4:] for l in lines if l.startswith("id: ")]
+            def resume(index):
+                return self.client.get(path, headers={**self.a,"Last-Event-ID":ids[index]})
+            self.assertEqual([l[4:] for l in resume(2).text.splitlines() if l.startswith("id: ")], ids[3:])
+            self.assertEqual(resume(-1).status_code,204)
+            self.assertEqual(fn.call_count,1)
+
+    def test_failed_event(self):
+        with patch.object(chat, "chat", side_effect=TimeoutError("private")):
+            path = "/runs/" + self.ask()["run_id"] + "/events"
+        response = self.client.get(path, headers=self.a)
+        self.assertIn("event: failed", response.text)
+        self.assertNotIn("private", response.text)
+
+    def test_health_and_validation(self):
+        self.assertEqual(self.client.get("/health").json()["service"], "SmartVoyage")
+        for data in [{}, {"prompt":" "}, {"prompt":"x","history":[]}, {"prompt":"x","user_id":"y"}]:
+            self.assertEqual(self.client.post("/runs", json=data, headers=self.a).status_code, 422)
+        self.assertEqual(self.client.get("/runs/bad", headers=self.a).status_code, 422)
+        self.assertEqual(self.client.get(f"/runs/{uuid4()}", headers=self.a).status_code, 404)
+        self.assertEqual(self.client.get("/sessions").status_code, 401)
+        bad = self.client.post("/auth/login", json=dict(self.data, password="123abc"))
+        self.assertNotIn("123abc", bad.text)
+        self.assertEqual(self.client.post("/auth/login", json=dict(self.data,password="badpassword123")).status_code,401)
+
+    def test_same_as_cli(self):
+        outputs = [plan({"attraction":"杭州景点"}), "西湖"] * 2
+        llm = RunnableLambda(lambda p: AIMessage(content=outputs.pop(0)))
+        with patch.multiple(cli, llm=llm, messages=[], agent_network=Mock()):
+            expected = cli.route("杭州景点")
+        with patch.object(chat, "create_model", return_value=llm):
+            result = self.ask()
+        self.assertEqual(result["text"], expected)
+        self.assertEqual(result["status"], "completed")
+        self.assertFalse(outputs)
+
+    def test_timeout_and_history(self):
+        with patch.object(chat,"create_model",side_effect=TimeoutError("private")):
+            result = self.ask()
+        self.assertEqual(result["status"],"failed")
+        self.assertNotIn("private",result["text"])
+        with patch.object(chat,"chat",return_value=chat.Answer("哪天",[],"input_required")) as fn:
+            first = self.ask("天气")
+            self.assertEqual(first["status"],"input_required")
+            self.ask("明天",session_id=first["session_id"])
+            self.assertEqual(fn.call_args.args[1],"user: 天气\nassistant: 哪天")
+
+    def test_capacity(self):
+        with patch.object(runs.slots,"acquire",return_value=False):
+            self.assertEqual(self.client.post("/runs",json={"prompt":"x"},headers=self.a).status_code,429)
+        cache.set("sv:limit:run:"+self.users[0],10,ex=60)
+        self.assertEqual(self.client.post("/runs",json={"prompt":"x"},headers=self.a).status_code,429)
+
+    def test_isolation_and_persistence(self):
+        b = self.account(dict(self.data, username=self.prefix+"b"))
+        sid = self.client.post("/sessions",json={"title":"北京"},headers=self.a).json()["session_id"]
+        with patch.object(chat,"chat",return_value=chat.Answer("晴",["WeatherQueryAssistant"])):
+            result = self.ask("北京天气",session_id=sid)
+        url = "/sessions/"+sid+"/messages"
+        self.assertEqual(self.client.get(url,headers=b).status_code,404)
+        self.assertEqual(self.client.get("/runs/"+result["run_id"],headers=b).status_code,404)
+        self.assertEqual(self.client.post("/runs",json={"prompt":"x","session_id":sid},headers=b).status_code,404)
+        self.assertEqual(self.client.get("/sessions",headers=b).json(),[])
+        self.assertEqual(self.client.post("/auth/logout",headers=self.a).status_code,204)
+        self.assertEqual(self.client.get(url,headers=self.a).status_code,401)
+        a = self.login(self.data)
+        cache.expire(self.tokens[-1],0)
+        self.assertEqual(self.client.get(url,headers=a).status_code,401)
+        cache.delete(*self.tokens)
+        a = self.login(self.data)
+        self.assertEqual([m["content"] for m in self.client.get(url,headers=a).json()],["北京天气","晴"])
+
+    def test_rail_cache_and_reader(self):
+        from SmartVoyage.mcp_server import mcp_ticket_server as tickets
+        from SmartVoyage.mcp_server.mcp_weather_server import WeatherService
+        from SmartVoyage.query_data.realtime_train_service import RealtimeTrainTicketService
+        from SmartVoyage.query_data.query1 import TicketService
+        self.assertEqual(json.loads(TicketService().execute_query("SELECT * FROM sv_users LIMIT 0"))["errno"],1142)
+        self.assertEqual(json.loads(WeatherService()._read("SELECT * FROM sv_users LIMIT 0",()))["errno"],1142)
+        self.assertEqual(json.loads(tickets.query_tickets("SELECT * FROM flight_tickets WHERE flight_number='??'"))["status"],"error")
+        args=("测试甲站","测试乙站","2030-01-01","")
+        import hashlib
+        key="sv:rail:"+hashlib.sha256(json.dumps(args).encode()).hexdigest()
+        self.addCleanup(cache.delete,key)
+        cache.delete(key)
+        with patch.object(RealtimeTrainTicketService,'query',return_value='{"status":"success","data":[1]}') as query:
+            tickets.query_realtime_tickets(*args)
+            tickets.query_realtime_tickets(*args)
+            self.assertEqual(query.call_count,1)
+            self.assertTrue(0<cache.ttl(key)<=30)
+            cache.expire(key,0)
+            tickets.query_realtime_tickets(*args)
+            self.assertEqual(query.call_count,2)
