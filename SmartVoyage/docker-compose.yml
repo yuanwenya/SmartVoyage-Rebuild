@@ -1,0 +1,41 @@
+# 项目名也用于隔离本课的容器、网络和卷。
+name: smartvoyage-rebuild
+services:
+  mysql:
+    image: mysql:8.0
+    # 恢复上游连接数和字符集设置，保留本地端口与命名卷。
+    command:
+      - --max_connections=100
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      # Compose 从同目录的 .env 取值，缺少密码时停止。
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?missing root password}
+      MYSQL_DATABASE: travel_rag
+      MYSQL_USER: ${MYSQL_USER:?missing database user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?missing database password}
+    ports:
+      # 仅在本机开放 3309，转发到容器的 3306。
+      - "127.0.0.1:3309:3306"
+    volumes:
+      # 第一次创建数据目录时，MySQL 按文件名顺序执行初始化脚本。
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    # 意外退出后自动恢复，手动停止后保持停止。
+    restart: unless-stopped
+    healthcheck:
+      # 使用 TCP 探测，等待初始化临时进程退出、正式服务开始监听。
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "/etc/redis.conf"]
+    ports:
+      - "127.0.0.1:6389:6379"  # 只让本机访问。
+    volumes:
+      - ./runtime/redis.conf:/etc/redis.conf:ro
+    restart: unless-stopped
+volumes:
+  mysql_data:
