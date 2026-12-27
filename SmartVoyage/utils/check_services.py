@@ -11,7 +11,7 @@ import requests
 from SmartVoyage.config import Config
 
 conf = Config()
-tools = {8001: {"query_tickets", "query_realtime_tickets"},
+tools = {8004: {"search_guides"}, 8001: {"query_tickets", "query_realtime_tickets"},
          8002: {"query_weather", "list_weather_dates"},
          8003: {"order_flight", "order_train", "order_concert"}}
 agents = {5005: "WeatherQueryAssistant", 5006: "TicketQueryAssistant", 5007: "TicketOrderAssistant"}

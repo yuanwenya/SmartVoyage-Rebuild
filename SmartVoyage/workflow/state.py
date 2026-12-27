@@ -11,3 +11,4 @@ class State(TypedDict, total=False):  # 各节点只返回本步产生的字段�
     context: str  # 仅汇入已完成的前置查询。
     text: str
     status: str  # 早期追问、拒绝或最终汇总时才写入。
+    evidence: list[dict]  # E05 有效片段及版本。

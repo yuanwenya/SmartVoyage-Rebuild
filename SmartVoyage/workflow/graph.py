@@ -16,19 +16,21 @@ def planned(s: State):
 def remaining(s: State):
     for name in ("order", "attraction"):
         if name in s["intents"] and name not in s["results"]:
-            return name  # 跳过已执行或已明确禁止的任务。
+            return "retrieve" if name == "attraction" else name  # 跳过已执行或已明确禁止的任务。
     return "finish"
 
 
 def build(nodes: Nodes, saver=None, pause=None):
     graph = StateGraph(State)
-    for name in ("plan", "query", "collect", "order", "attraction", "finish"):
+    for name in ("plan", "query", "collect", "order", "retrieve", "attraction", "finish"):
         graph.add_node(name, getattr(nodes, name))
     graph.add_edge(START, "plan")
     graph.add_conditional_edges("plan", planned, [END, "query", "collect"])
     graph.add_edge("query", "collect")
-    graph.add_conditional_edges("collect", remaining, ["order", "attraction", "finish"])
-    graph.add_conditional_edges("order", remaining, ["attraction", "finish"])
+    graph.add_conditional_edges("collect", remaining, ["order", "retrieve", "finish"])
+    graph.add_conditional_edges("order", remaining, ["retrieve", "finish"])
+    graph.add_conditional_edges("retrieve", lambda s: "finish" if "attraction" in s["results"] else "attraction",
+                                ["finish", "attraction"])
     graph.add_edge("attraction", "finish")
     graph.add_edge("finish", END)
     return graph.compile(checkpointer=saver, interrupt_after=pause)
@@ -47,13 +49,17 @@ def run(nodes, inputs, thread_id=None, resume=False):
         if resume:
             if not snapshot.next and "status" in snapshot.values:
                 return snapshot.values  # 图已完成，MySQL 尚未提交。
-            if snapshot.next not in (("query",), ("collect",), ("attraction",), ("finish",)):
+            if snapshot.next not in (("query",), ("collect",), ("retrieve",), ("attraction",), ("finish",)):
                 raise RuntimeError("缺少安全检查点或订单执行结果未知")
             # 恢复不允许触发新的订单调用，也不重发已提交但尚未保存回执的订单。
             if "order" in snapshot.values["intents"] and "order" not in snapshot.values["results"]:
                 raise RuntimeError("中断订单须核实")
         elif snapshot.values or snapshot.next:
             raise RuntimeError("运行编号已经使用")
+        if resume and snapshot.next == ("attraction",):
+            # 检查点可能跨越索引换版或过期日期，恢复生成前重新核验。
+            update = nodes.retrieve(snapshot.values)
+            graph.update_state(config, update, as_node="retrieve")
         return graph.invoke(None if resume else inputs, config, durability="sync")
 
 

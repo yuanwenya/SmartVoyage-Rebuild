@@ -26,6 +26,7 @@ flowchart TD
     API -->|认证与限流| Redis[("Redis")]
     API -->|运行与消息| DB[("MySQL")]
     API --> Graph["LangGraph 主控"]
+    Graph -->|retrieve| Knowledge["知识 MCP"] --> Vectors[("Milvus")]
     Graph --> Check[("SQLite 检查点")]
     Graph -->|A2A| Agents["天气 / 票务 / 模拟订单专家"]
     Agents -->|Function Calling| Tools["MCP 工具"]
@@ -39,9 +40,10 @@ flowchart TD
 | 技术 | 项目中的用途 |
 |---|---|
 | Python 3.11、LangChain、ChatOpenAI | 提示词、结构化意图识别、模型流式输出、多轮工具调用 |
-| LangGraph、SqliteSaver | 六个业务节点、条件边、执行快照与恢复 |
+| LangGraph、SqliteSaver | 七个业务节点、条件边、执行快照与恢复 |
 | python-a2a、Flask | 专家任务分发与返回。只读查询额外提供 NDJSON 预览 |
-| MCP、LangChain MCP Adapters | 发现和调用天气、票务、模拟订单工具 |
+| MCP、LangChain MCP Adapters | 发现和调用天气、票务、模拟订单工具，图节点通过 MCP 调用景点检索 |
+| BGE-M3、Milvus | 1024 维向量、余弦检索、有效期过滤和原文引用 |
 | FastAPI、Pydantic、Uvicorn、HTTPX | 请求校验、后台运行、SSE 推送与断线续读 |
 | MySQL 8、Redis 7、Argon2 | 账号、会话、运行、事件、令牌、限流和短时缓存 |
 | Streamlit、PowerShell、Docker Compose | 聊天页面、Windows 启停、数据库容器 |
@@ -86,6 +88,17 @@ if (!(Test-Path .\SmartVoyage\config.ini)) {
 
 公开仓库只保留[环境变量模板](SmartVoyage/.env.example)和 [INI 模板](SmartVoyage/config.ini.example)。不要提交实际配置、令牌、数据库文件、日志或运行目录。
 
+### 可选 · 首次建立景点知识库
+
+[景点资料](SmartVoyage/knowledge/docs/star.json)仅用于教学。建库会将片段发给已配置的模型网关，查询时会发送问题。网关须支持 `/embeddings` 和默认模型 `bge-m3`，可用 `EMBEDDING_MODEL` 指定兼容的 1024 维模型。
+
+```powershell
+docker compose -f .\SmartVoyage\docker-compose.yml up -d --wait milvus
+.\.venv\Scripts\python.exe -B -m SmartVoyage.knowledge.index
+```
+
+启动后试问“星桥园几点开门？”“星桥园可以露营吗？”“星桥园的夜游活动安排是什么？”。只有第一问能查到有效原文。更新资料后重新执行建库命令，内容未变会跳过，换版后旧集合保留在本地。未建库时普通推荐仍可用，依赖检索的问题会提示服务不可用。
+
 ### 3. 启动服务
 
 从仓库根目录执行，下文命令均使用同一工作目录。
@@ -101,6 +114,7 @@ if (!(Test-Path .\SmartVoyage\config.ini)) {
 | 网页 / 后端 API | 8501 / 8010 |
 | 天气 / 票务 / 模拟订单 A2A | 5005 / 5006 / 5007 |
 | 天气 / 票务 / 模拟订单 MCP | 8002 / 8001 / 8003，路径均为 `/mcp` |
+| 知识 MCP / Milvus | 8004（`/mcp`） / 19530 |
 | MySQL / Redis | 3309 / 6389 |
 
 **常见问题**
@@ -114,7 +128,7 @@ if (!(Test-Path .\SmartVoyage\config.ini)) {
 ~~~powershell
 & .\SmartVoyage\停止SmartVoyage.bat
 # 如需同时暂停本项目的数据库容器，保留数据卷
-docker compose -f .\SmartVoyage\docker-compose.yml stop mysql redis
+docker compose -f .\SmartVoyage\docker-compose.yml stop mysql redis milvus
 ~~~
 
 <a id="source"></a>
@@ -125,7 +139,7 @@ docker compose -f .\SmartVoyage\docker-compose.yml stop mysql redis
 |---|---|---|
 | 1 | [app.py](SmartVoyage/app.py) · [subscriber.py](SmartVoyage/utils/subscriber.py) | 页面提交一次问题，使用同一 run_id 订阅和重连 |
 | 2 | [auth.py](SmartVoyage/api/auth.py) · [runs.py](SmartVoyage/api/routes/runs.py) | 令牌认证、用户归属、后台执行与并发限制 |
-| 3 | [chat.py](SmartVoyage/services/chat.py) · [状态](SmartVoyage/workflow/state.py) · [节点](SmartVoyage/workflow/nodes.py) · [图](SmartVoyage/workflow/graph.py) | plan 识别意图，query 并行查询，collect 汇总，按需执行 order 和 attraction，finish 形成答复 |
+| 3 | [chat.py](SmartVoyage/services/chat.py) · [状态](SmartVoyage/workflow/state.py) · [节点](SmartVoyage/workflow/nodes.py) · [图](SmartVoyage/workflow/graph.py) | plan 识别意图，query 并行查询，collect 汇总，按需执行 order、retrieve 和 attraction，finish 形成答复 |
 | 4 | [A2A 专家](SmartVoyage/a2a_server) · [MCP 工具](SmartVoyage/mcp_server) | 专家自主选择工具、执行工具调用循环并返回结果 |
 | 5 | [会话事务](SmartVoyage/services/session.py) · [事件存储](SmartVoyage/services/events.py) · [SSE 路由](SmartVoyage/api/routes/events.py) | 保存运行结果，通过 Last-Event-ID 读取后续事件 |
 
@@ -141,13 +155,13 @@ docker compose -f .\SmartVoyage\docker-compose.yml stop mysql redis
 .\.venv\Scripts\python.exe -B -m unittest discover -s SmartVoyage/test -p "*test*.py"
 ~~~
 
-[测试目录](SmartVoyage/test)覆盖专家调用、错误传播、会话隔离、事件续读、图恢复和模拟订单保护。可选的 `python -m SmartVoyage.test.live_model` 使用本地配置调用真实模型，可能产生费用。
+[测试目录](SmartVoyage/test)覆盖专家调用、错误传播、会话隔离、事件续读、图恢复、景点检索和模拟订单保护。可选的 `python -m SmartVoyage.test.live_model` 使用本地配置调用真实模型，可能产生费用。
 
 ## 实现边界
 
 - 当前是单实例本机应用。SQLite 检查点按用户和运行隔离，MySQL 保存终态后清理。中断时未完成的只读查询可能重跑，结果不明的订单不会自动重发。
 - SSE 支持按序号续读。浏览器会话完全丢失或服务重启时间超过重连窗口时，可能需要重新登录并回查运行。
-- 景点建议由模型生成，尚未接入向量知识库。天气条件与订票要求由专家模型判断。出行前请自行核实。
+- 普通景点推荐由模型生成。景点知识检索仅提供虚构教学资料，依赖景点名和主题词匹配。天气条件与订票要求由专家模型判断。出行前请自行核实。
 
 ## 来源
 

@@ -2,6 +2,7 @@ import asyncio
 from SmartVoyage.services import chat
 from SmartVoyage.utils.streaming import SentenceBuffer
 from .state import State
+from SmartVoyage.knowledge.client import lookup, needs_sources, citations
 
 
 class Nodes:
@@ -49,6 +50,21 @@ class Nodes:
         return dict(agents=s["agents"] + [job["agent_name"]],
                     results={**s["results"], "order": chat.unpack(reply)})
 
+    def retrieve(self, s: State):
+        query = s["queries"]["attraction"]
+        if not needs_sources(query) and not needs_sources(s["prompt"]):
+            return {"evidence": []}  # 普通推荐保留原有模型路径。
+        try:
+            # 在生成之前完成检索，空结果直接走追问分支。
+            hits = lookup(query)
+            if hits:
+                return {"evidence": hits}
+            result = ("input_required", "没有找到匹配且在有效期内的资料，请补充景点或查询主题。")
+        except Exception as exc:
+            chat.logger.warning("知识检索失败 %s", type(exc).__name__)
+            result = ("failed", "知识服务暂不可用，请检查索引与 MCP 服务。")
+        return {"evidence": [], "results": {**s["results"], "attraction": result}}
+
     async def stream_sights(self, chain, inputs, index):
         buffer = SentenceBuffer(lambda value: self.preview(index, value))
         parts = []
@@ -62,12 +78,20 @@ class Nodes:
     def attraction(self, s: State):
         index = s["intents"].index("attraction")
         try:
-            chain = chat.P.attraction_prompt() | self.llm
+            sources = citations(s.get("evidence", []))
             inputs = {"query": s["queries"]["attraction"]}
+            if sources:
+                chain = chat.P.guide_prompt() | self.llm
+                inputs["evidence"] = sources
+            else:
+                chain = chat.P.attraction_prompt() | self.llm
             if self.preview is None:
                 text = chain.invoke(inputs).content.strip()
             else:
                 text = asyncio.run(self.stream_sights(chain, inputs, index))
+            # 只在最终答案中追加原文，流式预览仍按句子发送。
+            if sources and text:
+                text = "【虚构教学资料】" + text + "\n\n**原文依据**\n\n" + sources
             result = ("completed", text) if text else ("failed", "景点推荐暂时不可用。")
         except TimeoutError:
             result = ("failed", "景点推荐生成超时，请稍后重试。")

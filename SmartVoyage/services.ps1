@@ -9,6 +9,7 @@ New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 $Services = [ordered]@{
     'weather-mcp' = @(8002, 'SmartVoyage.mcp_server.mcp_weather_server')
     'ticket-mcp'  = @(8001, 'SmartVoyage.mcp_server.mcp_ticket_server')
+    'knowledge-mcp' = @(8004, 'SmartVoyage.mcp_server.mcp_knowledge_server')
     'order-mcp'   = @(8003, 'SmartVoyage.mcp_server.mcp_order_server')
     'weather-a2a' = @(5005, 'SmartVoyage.a2a_server.weather_server')
     'ticket-a2a'  = @(5006, 'SmartVoyage.a2a_server.ticket_server')

@@ -76,7 +76,7 @@ try {
         $cert = & $python -B -c 'import certifi; print(certifi.where())'
         if ($cert -and (Test-Path -LiteralPath $cert)) { $env:SSL_CERT_FILE = $cert }
     }
-    if ($WebPort -in 3309,6389,5005,5006,5007,8001,8002,8003,8010) { throw 'Web port overlaps a backend' }
+    if ($WebPort -in 3309,6389,5005,5006,5007,8001,8002,8003,8004,8010,19530) { throw 'Web port overlaps a backend' }
     $Services['web'][0] = $WebPort
     # 先验证数据库，再按服务表顺序检查 MCP、A2A、API 和网页。
     Start-VoyageDatabase
@@ -92,6 +92,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'E02 storage check failed' }
     & $python -B -m SmartVoyage.services.events  # 每次启动检查事件表。
     if ($LASTEXITCODE -ne 0) { throw 'E03 setup failed' }
+    if (Test-Path -LiteralPath "$Runtime/knowledge.json") {
+        docker compose -f "$Root/docker-compose.yml" up -d --wait milvus
+        if ($LASTEXITCODE -ne 0) { throw 'Milvus startup failed' }
+    }
     foreach ($name in $Services.Keys) { Start-VoyageService $name }
     Set-Content -LiteralPath $WebRecord -Value $WebPort -Encoding ASCII
 } catch {

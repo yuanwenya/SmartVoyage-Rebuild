@@ -37,5 +37,24 @@ services:
     volumes:
       - ./runtime/redis.conf:/etc/redis.conf:ro
     restart: unless-stopped
+  milvus:
+    image: milvusdb/milvus:v2.5.16
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+    ports:
+      - "127.0.0.1:19530:19530"
+    volumes:
+      - milvus_data:/var/lib/milvus
+      - ./docker/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
 volumes:
+  milvus_data:
   mysql_data:
