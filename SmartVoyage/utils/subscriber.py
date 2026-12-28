@@ -35,6 +35,8 @@ def follow(token, run, preview, status):
                                 status.caption("正在排队…" if data["status"] == "queued" else "正在处理…")
                             elif kind == "preview":
                                 preview(data["index"], data["text"])
+                            elif kind == "quote":
+                                return data  # 页面随后从服务器读取原报价。
                             elif kind == "result":
                                 run["result"] = data  # 等终态再保存到页面历史。
                             elif kind in ("done", "failed"):

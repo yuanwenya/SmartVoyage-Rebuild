@@ -87,6 +87,35 @@ def get_run(uid, rid):
 
 
 
+def waiting(uid):
+    # 按会话所有者查找尚未决策的原报价，允许重新登录后继续。
+    with transaction() as cur:
+        cur.execute("SELECT r.id rid,r.session_id sid,e.payload FROM sv_runs r "
+                    "JOIN sv_sessions s ON s.id=r.session_id JOIN sv_events e ON e.run_id=r.id "
+                    "WHERE s.user_id=%s AND r.status='running' AND e.kind='quote' "
+                    "AND NOT EXISTS(SELECT 1 FROM sv_events d WHERE d.run_id=r.id AND d.kind='decision') "
+                    "ORDER BY e.seq DESC", (uid,))
+        return [dict(run_id=r["rid"],session_id=r["sid"],**json.loads(r["payload"])) for r in cur.fetchall()]
+
+
+def claim(uid, rid, decision):
+    with transaction() as cur:
+        # 锁定运行，两个页面同时确认时只有一次可以写入决策事件。
+        cur.execute("SELECT r.session_id,r.status FROM sv_runs r JOIN sv_sessions s ON s.id=r.session_id "
+                    "WHERE r.id=%s AND s.user_id=%s FOR UPDATE",(rid,uid))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(404,"运行不存在")
+        cur.execute("SELECT kind,payload FROM sv_events WHERE run_id=%s AND kind IN ('quote','decision') "
+                    "ORDER BY seq DESC LIMIT 1 FOR UPDATE",(rid,))
+        event = cur.fetchone()
+        if (row["status"] != "running" or not event or event["kind"] != "quote" or
+                json.loads(event["payload"])["quote"]["version"] != decision["version"]):
+            raise HTTPException(409,"报价已处理或版本不匹配")
+        record(cur,rid,"decision",**decision)
+        return row["session_id"]
+
+
 def recover():
     # 仅在单实例 API 占用端口后执行。此时旧进程已经退出。
     with transaction() as cur:
@@ -97,9 +126,18 @@ def recover():
         for row in cur.fetchall():
             rid = row["rid"]
             if row["status"] == "running":
-                pending.append((row["uid"], row["sid"], rid))
-                continue  # 事务结束后再恢复图，避免在锁内执行模型。
-            text = "运行开始前服务中断，任务未执行。"
+                cur.execute("SELECT kind FROM sv_events WHERE run_id=%s AND kind IN ('quote','decision') "
+                            "ORDER BY seq DESC LIMIT 1",(rid,))
+                event = cur.fetchone()
+                if event and event["kind"] == "quote":
+                    continue  # 保留原报价，等待原用户决定，不自动下单。
+                if not event:
+                    pending.append((row["uid"], row["sid"], rid))
+                    continue  # 事务结束后再恢复图，避免在锁内执行模型。
+                # 已领取决策但终态未提交，禁止重放或重复发布报价。
+                text = "确认流程中断，结果待核实，未自动重试。"
+            else:
+                text = "运行开始前服务中断，任务未执行。"
             cur.execute("INSERT INTO sv_messages(run_id,role,content) VALUES(%s,'assistant',%s)", (rid, text))
             record(cur, rid, "result", text=text, agents=[])
             record(cur, rid, "failed", status="failed")

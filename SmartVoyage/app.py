@@ -50,7 +50,7 @@ AGENTS_INFO = {
 QUICK_EXAMPLES = [
     ("🌤️", "查北京天气", "北京今天天气怎么样"),
     ("✈️", "查京沪机票", "查一下 2025-10-28 从北京到上海的机票"),
-    ("🎫", "订京沪火车票", "预订一张北京到上海的火车票"),
+    ("🎫", "模拟订票报价", "模拟预订 航班 2026-02-04 CA1521 商务舱 2张"),
     ("🏞️", "推荐北京景点", "推荐北京必去的景点"),
 ]
 
@@ -558,6 +558,34 @@ def stream_pipeline(prompt):
 # ---------------------------------------------------------------
 # 侧边栏
 # ---------------------------------------------------------------
+def quote_cards(state):
+    # 每次从服务端读取属于登录用户的原报价，包括刷新或重启前的暂停任务。
+    try:
+        pending = subscriber.request("/quotes/pending",state.token)
+        for item in pending:
+            rid, q = item["run_id"], item["quote"]
+            with st.container(border=True):
+                st.subheader("待确认的模拟报价")
+                st.write(item["text"])
+                st.caption("版本 "+q["version"])
+                yes,no = st.columns(2)
+                accept = yes.button("确认模拟预订",key="yes_"+rid,type="primary")
+                reject = no.button("拒绝报价",key="no_"+rid)
+                if accept or reject:
+                    result = subscriber.request(f"/runs/{rid}/decision",state.token,
+                                                version=q["version"],accept=accept)
+                    if state.get("sid") != item["session_id"]:
+                        state.messages = []
+                        save_answer(item["text"],[])
+                    state.sid = item["session_id"]
+                    save_answer(result["text"],result["agents"])
+                    st.rerun()
+        return bool(pending)
+    except httpx.HTTPError:
+        st.warning("报价接口不可用，请核对 API 版本或重新登录，暂不提交新任务。")
+        return True
+
+
 def render_page():
     st.set_page_config(
         page_title="SmartVoyage · A2A 旅行智能助手",
@@ -718,6 +746,8 @@ def render_page():
             state.previews = {}
             st.rerun()
 
+        if state.get("token") and quote_cards(state):
+            return
         prompt = None
         user_input = st.chat_input("请输入旅行需求，例如「北京到上海的机票」…")
         if st.session_state.pending_prompt:

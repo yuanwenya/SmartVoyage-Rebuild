@@ -131,17 +131,36 @@ class WebTests(unittest.TestCase):
     def test_mode_selector(self):
         page = AppTest.from_file(app.__file__, default_timeout=45)
         page.session_state["token"] = "offline"
-        with patch.object(app.subscriber, "request",return_value={"session_id":"sid","run_id":"rid"}) as send, \
+        with patch.object(app.subscriber, "request",side_effect=lambda path,*a,**kw: [] if path=="/quotes/pending" else {"session_id":"sid","run_id":"rid"}) as send, \
              patch.object(app.subscriber, "follow",return_value={"text":"完成","agents":[]}):
             page.run()
             for index,mode in enumerate((None,"vector","hybrid","rerank",None)):
                 page.selectbox[0].select_index(index%4).run()
                 page.chat_input[0].set_value("星桥园几点开门").run()
                 self.assertFalse(page.exception)
-                self.assertEqual(send.call_args.args[0], "/runs")
-                self.assertEqual(send.call_args.kwargs.get("mode"),mode)
+                sent = [c for c in send.call_args_list if c.args[0]=="/runs"][-1]
+                self.assertEqual(sent.kwargs.get("mode"),mode)
                 if not mode:
-                    self.assertNotIn("mode",send.call_args.kwargs)
+                    self.assertNotIn("mode",sent.kwargs)
+
+    def test_quote_buttons(self):
+        page = AppTest.from_file(app.__file__,default_timeout=45)
+        page.session_state["token"]="offline"
+        pending=[dict(run_id="demo",session_id="sid",text="报价 5360 元",quote={"version":"v1"})]
+        def request(path,token,**body):
+            if path=="/quotes/pending":
+                return pending
+            self.assertEqual(path,"/runs/demo/decision")
+            self.assertEqual(body,{"accept":False,"version":"v1"})
+            pending.clear()
+            return dict(text="未模拟预订",agents=[])
+        with patch.object(app.subscriber,"request",side_effect=request):
+            page.run()
+            self.assertFalse(page.exception)
+            self.assertTrue(page.button(key="yes_demo"))
+            page.button(key="no_demo").click().run()
+            self.assertFalse(page.exception)
+            self.assertEqual(page.session_state["messages"][-1]["content"],"未模拟预订")
 
     def test_page(self):
         # 预置模型，避免读写密钥和访问真实模型。检查重跑、快捷按钮、清空。

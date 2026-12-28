@@ -3,6 +3,7 @@ from SmartVoyage.knowledge.modes import DEFAULT_MODE, Mode
 from threading import BoundedSemaphore, Thread
 from SmartVoyage.workflow.graph import discard
 from uuid import UUID
+from pydantic import BaseModel, ConfigDict, StrictBool
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from SmartVoyage.api.auth import identity, limit
 from SmartVoyage.api.schemas import NewSession, Run, RunRequest
@@ -31,7 +32,7 @@ def list_messages(sid: UUID, uid: str = Depends(identity)):
     return session.messages(uid, str(sid))  # 路径参数先通过 UUID 校验。
 
 
-def execute(uid, sid, rid, prompt, resume=False, mode: Mode = DEFAULT_MODE):
+def execute(uid, sid, rid, prompt, resume=False, mode: Mode = DEFAULT_MODE, decision=None):
     thread_id = f"{uid}:{rid}"  # 每轮独立，身份和编号来自服务器。
     try:
         if not resume:
@@ -39,11 +40,16 @@ def execute(uid, sid, rid, prompt, resume=False, mode: Mode = DEFAULT_MODE):
         try:
             previous = "" if resume else chat.history(session.messages(uid, sid, recent=True))  # 从 MySQL 取最近三轮再拼接。
             answer = chat.chat(prompt, previous, order_last=True, correct=False,
-                               thread_id=thread_id, resume=resume, mode=mode,
+                               thread_id=thread_id, resume=resume, mode=mode, decision=decision,
                                preview=lambda i, text: events.preview(rid, i, text))  # 模型推理不持有数据库锁。
         except Exception as exc:
             logger.error("运行 %s 异常 %s", rid, type(exc).__name__)  # 不记录密码和用户问题。
             answer = chat.Answer("运行失败，请检查服务日志。", [], "failed")
+        if answer.quote:
+            # 持久化暂停事件后释放后台名额，保留 SQLite 检查点。
+            with transaction() as cur:
+                events.record(cur,rid,"quote",quote=answer.quote,text=answer.text,agents=answer.agents)
+            return
         session.transition(uid, sid, rid, answer)  # 保存最终回答和状态。
         try:
             discard(thread_id)  # 终态事务提交后才清理图状态。
@@ -81,3 +87,29 @@ def create_run(body: RunRequest, background: BackgroundTasks, response: Response
 @router.get("/runs/{rid}", response_model=Run)
 def get_run(rid: UUID, uid: str = Depends(identity)):
     return session.get_run(uid, str(rid))  # 即使知道编号也必须核验所有者。
+
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: UUID
+    accept: StrictBool
+
+
+@router.post("/quotes/pending")
+def pending_quotes(uid: str = Depends(identity)):
+    return session.waiting(uid)
+
+
+@router.post("/runs/{rid}/decision", response_model=Run)
+def decide(rid: UUID, body: Decision, uid: str = Depends(identity)):
+    data = body.model_dump(mode="json")  # 客户端无权提交价格、商品或用户编号。
+    if not slots.acquire(blocking=False):
+        raise HTTPException(429,"后台繁忙")
+    try:
+        sid = session.claim(uid,str(rid),data)
+    except Exception:
+        slots.release()
+        raise
+    execute(uid,sid,str(rid),"",resume=True,decision=data)
+    return session.get_run(uid,str(rid))

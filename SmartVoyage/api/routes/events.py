@@ -25,10 +25,15 @@ def subscribe(rid: UUID, last_event_id: int = Header(0, ge=0, le=2**63-1),
         while True:
             for row in rows:
                 cursor = row["seq"]
+                # 订阅时可能还处于 queued。报价到达时重新读取状态，终态重播才跳过旧报价。
+                if row["kind"] == "quote" and (await asyncio.to_thread(session.get_run, uid, rid))["status"] != "running":
+                    continue  # 已完成的运行重播时直接读取最终回执。
                 data = dict(json.loads(row["payload"]), run_id=rid, seq=cursor,
                             at=row["created_at"].isoformat() + "Z")  # UTC 时间。
                 payload = json.dumps(data, ensure_ascii=False)
                 yield f"id: {cursor}\nevent: {row['kind']}\ndata: {payload}\n\n"  # 空行结束一帧。
+                if row["kind"] == "quote":
+                    return  # 等待用户期间不占用 SSE 连接。
                 if row["kind"] in ("done", "failed"):
                     return  # 本轮结束。
             if monotonic() - heartbeat >= 10:

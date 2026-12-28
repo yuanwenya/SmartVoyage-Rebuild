@@ -1,4 +1,5 @@
 from pathlib import Path
+from langgraph.types import Command
 from langgraph.graph import START, END, StateGraph
 from langgraph.checkpoint.sqlite import SqliteSaver
 from .state import State
@@ -24,14 +25,16 @@ def remaining(s: State):
 
 def build(nodes: Nodes, saver=None, pause=None):
     graph = StateGraph(State)
-    for name in ("plan", "query", "collect", "order", "retrieve", "attraction", "itinerary", "finish"):
+    for name in ("plan", "query", "collect", "order", "approve", "retrieve", "attraction", "itinerary", "finish"):
         graph.add_node(name, getattr(nodes, name))
     graph.add_edge(START, "plan")
     graph.add_conditional_edges("plan", planned, [END, "query", "collect", "itinerary"])
     graph.add_edge("itinerary", "finish")
     graph.add_edge("query", "collect")
     graph.add_conditional_edges("collect", remaining, ["order", "retrieve", "finish"])
-    graph.add_conditional_edges("order", remaining, ["retrieve", "finish"])
+    graph.add_conditional_edges("order", lambda s: "approve" if s.get("quote") else remaining(s),
+                                ["approve", "retrieve", "finish"])
+    graph.add_conditional_edges("approve", remaining, ["retrieve", "finish"])
     graph.add_conditional_edges("retrieve", lambda s: "finish" if "attraction" in s["results"] else "attraction",
                                 ["finish", "attraction"])
     graph.add_edge("attraction", "finish")
@@ -39,7 +42,7 @@ def build(nodes: Nodes, saver=None, pause=None):
     return graph.compile(checkpointer=saver, interrupt_after=pause)
 
 
-def run(nodes, inputs, thread_id=None, resume=False):
+def run(nodes, inputs, thread_id=None, resume=False, decision=None):
     if thread_id is None:
         if resume:
             raise ValueError("恢复需要运行编号")
@@ -49,7 +52,18 @@ def run(nodes, inputs, thread_id=None, resume=False):
     with SqliteSaver.from_conn_string(str(DB)) as saver:
         graph = build(nodes, saver)
         snapshot = graph.get_state(config)
+        if decision is not None:
+            # 只接受原用户、原运行、原版本对应的暂停点。
+            q = snapshot.values.get("quote", {})
+            if (snapshot.next != ("approve",) or not snapshot.interrupts
+                    or q.get("owner") != thread_id.split(":")[0] or q.get("version") != decision["version"]):
+                raise RuntimeError("报价检查点不匹配")
+            return graph.invoke(Command(resume=decision), config, durability="sync")
         if resume:
+            if snapshot.next == ("approve",) and snapshot.values.get("quote"):
+                if snapshot.interrupts:
+                    return snapshot.values
+                return graph.invoke(None, config, durability="sync")
             if not snapshot.next and "status" in snapshot.values:
                 return snapshot.values  # 图已完成，MySQL 尚未提交。
             if snapshot.next not in (("itinerary",), ("query",), ("collect",), ("retrieve",), ("attraction",), ("finish",)):

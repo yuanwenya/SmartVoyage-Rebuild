@@ -60,6 +60,47 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(result["run_id"], r.json()["run_id"])
         return result
 
+    def test_quote(self):
+        q = "模拟预订 航班 2026-02-04 CA1521 商务舱 2张"
+        other = self.account(dict(self.data,username=self.prefix+"_b"))
+        with patch("SmartVoyage.orders.quotes.order_flight",return_value="模拟回执") as tool:
+            r = self.ask(q)
+            self.assertEqual(r["status"],"running")
+            path = "/runs/"+r["run_id"]+"/decision"
+            pending = self.client.post("/quotes/pending",headers=self.a).json()
+            quote = pending[0]["quote"]
+            self.assertEqual(quote["product"]["total"],"5360.00")
+            with patch.object(session,"get_run",side_effect=[{"status":"queued"},r]):
+                self.assertIn("event: quote",self.client.get("/runs/"+r["run_id"]+"/events",headers=self.a).text)
+            body = dict(version=quote["version"],accept=True)
+            self.assertEqual(self.client.post(path,json=body,headers=other).status_code,404)
+            self.assertEqual(self.client.post(path,json=dict(body,version=str(uuid4())),headers=self.a).status_code,409)
+            self.assertEqual(self.client.post(path,json=dict(body,price=1),headers=self.a).status_code,422)
+            tool.assert_not_called()
+            self.assertEqual(self.client.post(path,json=body,headers=self.a).json()["text"],"模拟回执")
+            self.assertEqual(self.client.post(path,json=body,headers=self.a).status_code,409)
+            tool.assert_called_once_with("2026-02-04","CA1521","商务舱",2)
+
+    def test_quote_limits(self):
+        from SmartVoyage.orders import quotes
+        q = "模拟预订 航班 2026-02-04 CA1521 商务舱 2张"
+        with patch.object(quotes,"order_flight") as tool:
+            for extra in (" 总价不超过5000元"," 仅晴天"," 不要订"):
+                self.assertEqual(self.ask(q+extra)["status"],"input_required")
+            r = self.ask(q)
+            snap = self.client.post("/quotes/pending",headers=self.a).json()[0]["quote"]
+            data = dict(version=snap["version"],accept=False)
+            res = self.client.post("/runs/"+r["run_id"]+"/decision",headers=self.a,json=data)
+            self.assertIn("拒绝",res.json()["text"])
+            data["accept"]=True
+            with patch.object(quotes,"product",return_value={}):
+                with self.assertRaisesRegex(ValueError,"变化"):
+                    quotes.settle(snap,snap["owner"],data)
+            snap["expires"]="2000-01-01T00:00:00+00:00"
+            with self.assertRaisesRegex(ValueError,"过期"):
+                quotes.settle(snap,snap["owner"],data)
+            tool.assert_not_called()
+
     def test_modes(self):
         with patch.object(chat, "chat", return_value=chat.Answer("完成", [])) as fn:
             for value in (None, "vector", "hybrid", "rerank"):

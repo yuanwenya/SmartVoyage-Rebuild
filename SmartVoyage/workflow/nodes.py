@@ -1,5 +1,7 @@
 from SmartVoyage.knowledge.modes import DEFAULT_MODE
 import asyncio
+from langgraph.types import interrupt
+from SmartVoyage.orders import quotes
 from SmartVoyage.services import chat
 from SmartVoyage.utils.streaming import SentenceBuffer
 from .state import State
@@ -15,6 +17,9 @@ class Nodes:
 
     def plan(self, s: State):
         prompt = s["prompt"]
+        # 标准报价命令直接进入图，原始限制不能交给模型改写。
+        if s.get("owner") and prompt.startswith(("模拟预订","预订","请预订","请模拟预订")):
+            return dict(intents=["order"], queries={"order":prompt}, agents=[], results={})
         intents, queries, follow = (self.planner(prompt) if self.planner else
                                     chat.recognize(self.llm, s["previous"], prompt))
         if follow or "out_of_scope" in intents:
@@ -53,6 +58,11 @@ class Nodes:
         return dict(context="\n".join(facts), results=results)
 
     def order(self, s: State):
+        if s.get("owner"):
+            try:
+                return {"quote": quotes.issue(s["owner"],s["prompt"])}
+            except ValueError as exc:
+                return {"results":{**s["results"],"order":("input_required",str(exc))}}
         query = s["queries"]["order"]  # 保留用户的条件与否定词，由订单专家核对事实。
         if s["context"]:
             query += "\n已知前置信息：\n" + s["context"]
@@ -60,6 +70,16 @@ class Nodes:
         reply = asyncio.run(chat.send_batch([job], self.client_for, None))[0]  # 单次非流式调用。
         return dict(agents=s["agents"] + [job["agent_name"]],
                     results={**s["results"], "order": chat.unpack(reply)})
+
+    def approve(self, s: State):
+        # resume 会重进本节点，报价在上个节点已写入检查点。
+        decision = interrupt(s["quote"])
+        try:
+            text = quotes.settle(s["quote"], s["owner"], decision)
+            result = ("completed", text)
+        except ValueError as exc:
+            result = ("input_required", str(exc))
+        return {"results":{**s["results"], "order":result}}
 
     def retrieve(self, s: State):
         query = s["queries"]["attraction"]

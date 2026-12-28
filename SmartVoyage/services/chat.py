@@ -28,6 +28,7 @@ class Answer:
     text: str  # 客户端可以直接展示的正文。
     agents: list[str]  # 实际分发的专家，按调用顺序记录。
     status: str = "completed"  # 另有 input_required、partial 和 failed。
+    quote: dict | None = None  # 报价暂停时由 API 发布。
 
 
 def create_model(factory=ChatOpenAI):
@@ -103,7 +104,7 @@ async def send_batch(jobs, client_for, preview, correct=True):
 
 
 def chat(prompt, previous="", *, llm=None, client_for=None, preview=None, planner=None, order_last=False, correct=True,
-         thread_id=None, resume=False, mode: Mode = DEFAULT_MODE):
+         thread_id=None, resume=False, mode: Mode = DEFAULT_MODE, decision=None):
     agents = []  # 每轮独立记录，不能放在模块全局。
     try:  # 统一处理意图识别与编排异常。
         if llm is None:  # 网页与命令行可传入已初始化模型。
@@ -112,7 +113,13 @@ def chat(prompt, previous="", *, llm=None, client_for=None, preview=None, planne
             client_for = lambda name: TaskClient(AGENT_URLS[name])  # HTTP 入口不共享会话客户端。
         from SmartVoyage.workflow.graph import Nodes, run  # 延迟导入，节点复用本模块的 A2A 函数。
         nodes = Nodes(llm, client_for, preview, planner, order_last, correct)
-        state = run(nodes, {"prompt": prompt, "previous": previous, "mode": mode}, thread_id, resume)
+        inputs = {"prompt":prompt, "previous":previous, "mode":mode}
+        if thread_id:
+            inputs["owner"] = thread_id.split(":")[0]
+        state = run(nodes, inputs, thread_id, resume, decision)
+        if state.get("quote") and "order" not in state["results"]:
+            from SmartVoyage.orders.quotes import describe
+            return Answer(describe(state["quote"]), state.get("agents", []), "input_required", state["quote"])
         return Answer(state["text"], state.get("agents", []), state["status"])
     except json.JSONDecodeError:  # 意图模型返回了非 JSON 文本。
         return Answer("意图识别 JSON 解析失败，请重试。", agents, "failed")  # 解析失败时不创建专家任务。
