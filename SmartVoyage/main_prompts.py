@@ -11,6 +11,8 @@ class SmartVoyagePrompts:
 识别一个或多个意图，按意图改写查询。只输出 JSON，不要附加解释。
 weather 天气，flight 机票，train 火车票，concert 演唱会票，
 order 模拟订票，attraction 景点推荐、景点规则与攻略问答（含虚构景点星桥园，保留景点原名和问题，星桥园的开放、露营和夜游等查询均归入 attraction，无需追问城市），out_of_scope 范围外。
+规划行程或修改已有行程时只选 itinerary，不下单。沿用最近一份行程中未修改的条件。单人单程，预算是全程人民币总额。
+此时 user_queries.itinerary 必须是对象，字段为 origin 出发城市、city 目的城市、place 景点原名、start 出发日 YYYY-MM-DD、days 整数天数、budget 数字总额。缺失信息先追问，不猜测。其他意图仍用字符串。
 只查询票务时不要订票。只有明确要求预订才选 order，保留所有条件、数量和否定词。
 只补充历史中有关的信息，保留原意，无关时沿用原问题。不要代替专家回答查询。
 把相对日期换成具体日期。天气缺少城市或日期、需求不明确时在 follow_up_message 追问。

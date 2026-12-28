@@ -2,6 +2,7 @@ import asyncio
 from SmartVoyage.services import chat
 from SmartVoyage.utils.streaming import SentenceBuffer
 from .state import State
+from .trip import make_trip, parse
 from SmartVoyage.knowledge.client import lookup, needs_sources, citations
 
 
@@ -18,6 +19,15 @@ class Nodes:
         if follow or "out_of_scope" in intents:
             return dict(text=follow or "我可以帮你查天气、票务或推荐景点。",
                         status="input_required" if follow else "completed")
+        if "itinerary" in intents:
+            data = queries.get("itinerary")
+            try:
+                if intents != ["itinerary"]:
+                    raise ValueError
+                parse(data)
+            except ValueError:
+                return dict(status="input_required", text="请单独提供出发地、目的地、景点、出发日、1 至 7 天天数和单人总预算。")
+            return dict(intents=intents, trip=data, agents=[], results={})
         if not intents or any(i != "attraction" and i not in chat.conf.intent for i in intents):
             return dict(text="暂不支持此意图。", status="failed")
         if any(not isinstance(queries.get(i), str) or not queries[i].strip() for i in intents):
@@ -99,6 +109,14 @@ class Nodes:
             chat.logger.warning("景点推荐失败 %s", type(exc).__name__)
             result = ("failed", "景点推荐暂时不可用。")
         return dict(results={**s["results"], "attraction": result})
+
+    def itinerary(self, s: State):
+        try:
+            result = make_trip(s["trip"])
+        except Exception as exc:
+            chat.logger.warning("行程查询失败 %s", type(exc).__name__)
+            result = ("failed","行程资料服务异常，请检查知识 MCP 和数据库。")
+        return {"results":{"itinerary":result}}
 
     def finish(self, s: State):
         ordered = [s["results"][i] for i in s["intents"]]  # 按用户意图顺序展示。

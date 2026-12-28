@@ -27,6 +27,7 @@ flowchart TD
     API -->|运行与消息| DB[("MySQL")]
     API --> Graph["LangGraph 主控"]
     Graph -->|retrieve| Knowledge["知识 MCP"] --> Vectors[("Milvus")]
+    Graph --> Trip["itinerary 只读行程"] --> DB
     Graph --> Check[("SQLite 检查点")]
     Graph -->|A2A| Agents["天气 / 票务 / 模拟订单专家"]
     Agents -->|Function Calling| Tools["MCP 工具"]
@@ -40,7 +41,7 @@ flowchart TD
 | 技术 | 项目中的用途 |
 |---|---|
 | Python 3.11、LangChain、ChatOpenAI | 提示词、结构化意图识别、模型流式输出、多轮工具调用 |
-| LangGraph、SqliteSaver | 七个业务节点、条件边、执行快照与恢复 |
+| LangGraph、SqliteSaver | 八个业务节点、条件边、执行快照与恢复 |
 | python-a2a、Flask | 专家任务分发与返回。只读查询额外提供 NDJSON 预览 |
 | MCP、LangChain MCP Adapters | 发现和调用天气、票务、模拟订单工具，图节点通过 MCP 调用景点检索 |
 | BGE-M3、Milvus | 1024 维向量、余弦检索、有效期过滤和原文引用 |
@@ -98,6 +99,12 @@ docker compose -f .\SmartVoyage\docker-compose.yml up -d --wait milvus
 ```
 
 启动后试问“星桥园几点开门？”“星桥园可以露营吗？”“星桥园的夜游活动安排是什么？”。只有第一问能查到有效原文。更新资料后重新执行建库命令，内容未变会跳过，换版后旧集合保留在本地。未建库时普通推荐仍可用，依赖检索的问题会提示服务不可用。
+
+### 混合检索与行程规划
+
+建库后运行 `.\.venv\Scripts\python.exe -B -m SmartVoyage.eval.compare`。固定的 [12 条问题](SmartVoyage/eval/questions.json) 对应 star.json v2.0 默认片段编号，换库或改切片后要重新标注。问题一次批量向量化。比较向量、BM25 + RRF、融合加主题规则重排的候选 Recall@2、MRR 和平均检索耗时。无答案问题另计主题过滤拒答数。当前 BM25 每次读取有效片段，适用于最多 16000 条的小集合。
+
+启动服务后可问“请用历史样例规划 2026-02-04 从北京到上海游览星桥园的两天单人行程，总预算 3000 元，不订票。”接着说“改成三天，总预算改为 4000 元”。[行程节点](SmartVoyage/workflow/trip.py) 使用虚构攻略与本地天气、车票和机票样例，按单人单程、1 至 7 天计算。每日额度是预算分配，未报价费用需要另行核实，不执行下单。
 
 ### 3. 启动服务
 

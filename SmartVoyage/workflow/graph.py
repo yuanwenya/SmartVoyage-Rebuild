@@ -10,6 +10,8 @@ DB = Path(__file__).resolve().parents[1] / "runtime" / "workflow.sqlite"
 def planned(s: State):
     if "status" in s:
         return END  # 缺参、越界和非法意图不分发。
+    if "itinerary" in s["intents"]:
+        return "itinerary"  # 只读规划不经过订单节点。
     return "query" if any(i not in ("order", "attraction") for i in s["intents"]) else "collect"
 
 
@@ -22,10 +24,11 @@ def remaining(s: State):
 
 def build(nodes: Nodes, saver=None, pause=None):
     graph = StateGraph(State)
-    for name in ("plan", "query", "collect", "order", "retrieve", "attraction", "finish"):
+    for name in ("plan", "query", "collect", "order", "retrieve", "attraction", "itinerary", "finish"):
         graph.add_node(name, getattr(nodes, name))
     graph.add_edge(START, "plan")
-    graph.add_conditional_edges("plan", planned, [END, "query", "collect"])
+    graph.add_conditional_edges("plan", planned, [END, "query", "collect", "itinerary"])
+    graph.add_edge("itinerary", "finish")
     graph.add_edge("query", "collect")
     graph.add_conditional_edges("collect", remaining, ["order", "retrieve", "finish"])
     graph.add_conditional_edges("order", remaining, ["retrieve", "finish"])
@@ -49,7 +52,7 @@ def run(nodes, inputs, thread_id=None, resume=False):
         if resume:
             if not snapshot.next and "status" in snapshot.values:
                 return snapshot.values  # 图已完成，MySQL 尚未提交。
-            if snapshot.next not in (("query",), ("collect",), ("retrieve",), ("attraction",), ("finish",)):
+            if snapshot.next not in (("itinerary",), ("query",), ("collect",), ("retrieve",), ("attraction",), ("finish",)):
                 raise RuntimeError("缺少安全检查点或订单执行结果未知")
             # 恢复不允许触发新的订单调用，也不重发已提交但尚未保存回执的订单。
             if "order" in snapshot.values["intents"] and "order" not in snapshot.values["results"]:
