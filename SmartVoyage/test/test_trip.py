@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 from datetime import date, datetime
 from decimal import Decimal
 from SmartVoyage.knowledge.ranking import bm25, rrf, rerank
@@ -17,7 +17,9 @@ class TripTests(unittest.TestCase):
 
     def setUp(self):
         self.data = dict(origin="北京",city="上海",place="星桥园",start="2026-02-04",days=2,budget=3000.01)
-        self.nodes = graph.Nodes(None,None,planner=lambda q:(["itinerary"],{"itinerary":self.data},""))
+        self.llm = Mock()
+        self.llm.invoke.return_value.content = '[{"place":"","activity":"室内休整"},{"place":"星桥园","activity":"从南门进入，沿湖慢行"}]'
+        self.nodes = graph.Nodes(self.llm,None,planner=lambda q:(["itinerary"],{"itinerary":self.data},""))
         self.inputs = dict(prompt="行程",previous="")
         self.ticket = dict(code="CA1521",id=1,src="flight_tickets",seat="商务舱",price=Decimal("2680"),
                            departure_time=datetime(2026,2,4,8),arrival_time=datetime(2026,2,4,11))
@@ -49,3 +51,24 @@ class TripTests(unittest.TestCase):
     @patch("SmartVoyage.workflow.trip.lookup",return_value=[])
     def test_no_sources(self,*args):
         self.assertEqual(graph.run(self.nodes,self.inputs)["status"],"input_required")
+
+
+    @patch("SmartVoyage.workflow.trip.lookup",return_value=chunks()[:3])
+    @patch("SmartVoyage.workflow.trip.facts",return_value=({},None))
+    def test_invalid_plan(self,*args):
+        self.llm.invoke.return_value.content='[{"place":"无来源景点","activity":"步行"},{"place":"","activity":"休整"}]'
+        r = graph.run(self.nodes,self.inputs)
+        self.assertEqual(r["status"],"failed")
+        self.assertEqual(self.llm.invoke.call_count,2)
+
+    @patch("SmartVoyage.workflow.trip.lookup",return_value=chunks())
+    @patch("SmartVoyage.workflow.trip.facts",return_value=({date(2026,2,4):"大雨"},None))
+    def test_auto_choose(self,*args):
+        self.data.pop("place")
+        self.llm.invoke.return_value.content='[{"place":"星桥园","activity":"徒步"},{"place":"","activity":"休整"}]'
+        self.assertEqual(graph.run(self.nodes,self.inputs)["status"],"failed")
+        self.llm.invoke.return_value.content='[{"place":"风帆展馆","activity":"先看古船模型"},{"place":"青杉湿地","activity":"安静观鸟"}]'
+        r = graph.run(self.nodes,self.inputs)
+        self.assertEqual(r["status"],"completed")
+        self.assertIn("wind.json",r["text"])
+        self.assertNotIn("star.json",r["text"])

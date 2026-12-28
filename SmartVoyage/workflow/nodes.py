@@ -26,7 +26,7 @@ class Nodes:
                     raise ValueError
                 parse(data)
             except ValueError:
-                return dict(status="input_required", text="请单独提供出发地、目的地、景点、出发日、1 至 7 天天数和单人总预算。")
+                return dict(status="input_required", text="请单独提供出发地、目的地、出发日、1 至 7 天天数和单人总预算。")
             return dict(intents=intents, trip=data, agents=[], results={})
         if not intents or any(i != "attraction" and i not in chat.conf.intent for i in intents):
             return dict(text="暂不支持此意图。", status="failed")
@@ -112,7 +112,7 @@ class Nodes:
 
     def itinerary(self, s: State):
         try:
-            result = make_trip(s["trip"])
+            result = make_trip(s["trip"], self.llm, s["prompt"], s["previous"])
         except Exception as exc:
             chat.logger.warning("行程查询失败 %s", type(exc).__name__)
             result = ("failed","行程资料服务异常，请检查知识 MCP 和数据库。")

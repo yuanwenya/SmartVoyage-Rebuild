@@ -37,3 +37,7 @@ argon2-cffi==25.1.0
 # E04 显式状态图和本地持久检查点
 langgraph==1.2.25
 langgraph-checkpoint-sqlite==3.2.0
+
+# E06 中文分词与 BM25
+jieba==0.42.1
+rank-bm25==0.2.2
