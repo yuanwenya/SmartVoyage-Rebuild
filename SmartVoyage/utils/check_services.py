@@ -9,6 +9,7 @@ import mysql.connector
 import requests
 
 from SmartVoyage.config import Config
+from SmartVoyage.query_data.ticket_schema import TICKETS_BY_TABLE, check_ticket_schema
 
 conf = Config()
 tools = {8004: {"search_guides"}, 8001: {"query_tickets", "query_realtime_tickets"},
@@ -26,7 +27,8 @@ def database(shutdown=False):
             if shutdown:
                 cur.execute("SHUTDOWN")
                 return
-            for table in ("weather_data", "train_tickets", "flight_tickets", "concert_tickets"):
+            check_ticket_schema(cur)
+            for table in ("weather_data", *TICKETS_BY_TABLE):
                 cur.execute(f"SELECT 1 FROM {table} LIMIT 1")
                 cur.fetchall()
 
@@ -95,5 +97,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except ValueError as exc:
+        sys.exit(str(exc))
     except Exception as exc:
         sys.exit(f"Readiness check failed: {type(exc).__name__}")

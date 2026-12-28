@@ -7,12 +7,8 @@ from uuid import uuid4
 from SmartVoyage.services.storage import transaction
 from SmartVoyage.mcp_server.mcp_order_server import order_train, order_flight, order_concert
 
-# 表、列名只从固定映射中取，用户输入全部参数化。
-PRODUCTS = {
-    "航班": ("flight_tickets","flight_number","cabin_type","departure_time"),
-    "火车": ("train_tickets","train_number","seat_type","departure_time"),
-    "演出": ("concert_tickets","artist","ticket_type","start_time"),
-}
+from SmartVoyage.query_data.ticket_schema import TICKETS
+
 EXAMPLE = "请按格式发送：模拟预订 航班 2026-02-04 CA1521 商务舱 2张。可追加 总价不超过6000元 或 仅晴天。"
 
 
@@ -32,9 +28,15 @@ def parse_order(text):
 
 
 def product(cur, spec):
-    table, code, seat, stamp = PRODUCTS[spec["kind"]]
+    schema = TICKETS[spec["kind"]]
+    table, code, seat, stamp = schema.table, schema.item, schema.seat, schema.start
+    concert = spec["kind"] == "演出"
     # 演出按场馆定位，交通按出发地和目的地显示。
-    detail = "city,venue" if code == "artist" else "arrival_city AS city,departure_city,arrival_time"
+    if concert:
+        detail = f"{schema.location[0]} AS city,{schema.detail[0]} AS venue"
+    else:
+        origin, destination = schema.location
+        detail = f"{destination} AS city,{origin} AS departure_city,{schema.detail[0]} AS arrival_time"
     cur.execute(f"SELECT id,{code} AS item,{seat} AS seat,{stamp} AS start_at,{detail},price,remaining_seats "
                 f"FROM {table} WHERE {code}=%s AND {seat}=%s AND DATE({stamp})=%s LIMIT 2 FOR UPDATE",
                 (spec["item"],spec["seat"],spec["day"]))
@@ -53,7 +55,7 @@ def product(cur, spec):
         skies = cur.fetchall()
         if len(skies) != 1 or skies[0]["text_day"] != "晴":
             raise ValueError("目的地当天未确认晴天，未模拟预订。")
-    route = (r["city"]+" "+r["venue"] if code=="artist" else
+    route = (r["city"]+" "+r["venue"] if concert else
              f'{r["departure_city"]} → {r["city"]}，到达 {r["arrival_time"]}')
     return dict(source=table, product_id=r["id"], item=r["item"], seat=r["seat"],
                 route=route, venue=r.get("venue"), start=str(r["start_at"]),

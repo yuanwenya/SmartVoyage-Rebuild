@@ -4,6 +4,7 @@ import json
 import re
 from langchain_core.messages import SystemMessage, HumanMessage
 from SmartVoyage.knowledge.ingest import DOCS
+from SmartVoyage.query_data.ticket_schema import TICKETS
 from datetime import datetime, date, timedelta, time
 from decimal import Decimal, InvalidOperation
 from SmartVoyage.services.storage import transaction
@@ -44,15 +45,19 @@ def facts(data, start, days):
         weather = {r["fx_date"]:r["text_day"] for r in cur.fetchall()}
         # 只取有余票的直达单程，明确保留价格来源和记录编号。
         args = (data["origin"],data["city"],start,start+timedelta(days=1))
-        cur.execute("""SELECT 'flight_tickets' src,id,flight_number code,cabin_type seat,
-                       departure_time,arrival_time,price FROM flight_tickets
-                       WHERE departure_city=%s AND arrival_city=%s AND departure_time >= %s
-                       AND departure_time < %s AND remaining_seats>0
-                       UNION ALL SELECT 'train_tickets',id,train_number,seat_type,
-                       departure_time,arrival_time,price FROM train_tickets
-                       WHERE departure_city=%s AND arrival_city=%s AND departure_time >= %s
-                       AND departure_time < %s AND remaining_seats>0
-                       ORDER BY price,departure_time,src,id LIMIT 1""",args+args)
+        legs = []
+        for kind in ("航班", "火车"):
+            schema = TICKETS[kind]
+            origin, destination = schema.location
+            # 两张表投影成完全一致的行程字段，分别绑定相同的四个参数。
+            legs.append(
+                f"SELECT '{schema.table}' src,id,{schema.item} code,{schema.seat} seat,"
+                f"{schema.start} departure_time,{schema.detail[0]} arrival_time,price FROM {schema.table} "
+                f"WHERE {origin}=%s AND {destination}=%s AND {schema.start}>=%s "
+                f"AND {schema.start}<%s AND remaining_seats>0"
+            )
+        cur.execute(" UNION ALL ".join(legs) + " ORDER BY price,departure_time,src,id LIMIT 1",
+                    args * len(legs))
         return weather, cur.fetchone()
 
 

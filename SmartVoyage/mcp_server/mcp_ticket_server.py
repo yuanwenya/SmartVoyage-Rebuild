@@ -13,14 +13,8 @@ from SmartVoyage.utils.errors import failure
 from SmartVoyage.query_data.query1 import TicketService
 from SmartVoyage.utils.format import DateEncoder
 
-# 表名、返回字段和允许过滤的字段全由程序决定。
-ROUTE = "departure_city arrival_city departure_time"
-FIELDS = {
-    "flight_tickets": ROUTE + " flight_number cabin_type",
-    "train_tickets": ROUTE + " train_number seat_type",
-    "concert_tickets": "city artist start_time ticket_type",
-}
-EXTRA = {"concert_tickets": "venue end_time"}
+from SmartVoyage.query_data.ticket_schema import ROUTE_COLUMNS, TICKETS_BY_TABLE
+
 service = TicketService()
 
 
@@ -28,11 +22,11 @@ def build_query(sql):
     # 只识别三张表、等值条件和 AND。绝不把原字符串交给游标。
     m = re.fullmatch(r"\s*SELECT\s+([\w*,\s]+?)\s+FROM\s+(\w+)\s+WHERE\s+(.+?)\s*;?\s*",
                      sql, re.I | re.S)
-    if not m or m[2].lower() not in FIELDS:
+    if not m or m[2].lower() not in TICKETS_BY_TABLE:
         raise ValueError("请使用单表 SELECT 并提供查询条件。")
     table = m[2].lower()
-    allowed = FIELDS[table].split()
-    columns = ["id", *allowed, *EXTRA.get(table, "arrival_time").split(), "price", "remaining_seats"]
+    schema = TICKETS_BY_TABLE[table]
+    allowed, columns = schema.filters, schema.columns
     if m[1].strip() != "*" and not all(c.strip().lower() in columns for c in m[1].split(",")):
         raise ValueError("不支持该返回字段。")
 
@@ -60,11 +54,14 @@ def build_query(sql):
             raise ValueError("城市格式错误")
         filters[key] = value
 
-    required = {"city", "artist", "start_time"} if table == "concert_tickets" else set(ROUTE.split())
-    number = table.split("_")[0] + "_number"
-    if not required <= filters.keys() and number not in filters:
+    is_concert = table == "concert_tickets"
+    required = {*schema.location, schema.start}
+    if is_concert:
+        required.add(schema.item)
+    has_number = not is_concert and schema.item in filters
+    if not required <= filters.keys() and not has_number:
         raise ValueError("请补充出发地、目的地和日期，或演出城市、艺人和日期。")
-    if table == "train_tickets" and number in filters and set(ROUTE.split()) & filters.keys():
+    if table == "train_tickets" and has_number and set(ROUTE_COLUMNS) & filters.keys():
         raise ValueError("按车次查样例时请勿混用实时区间条件。")
     where = [f"DATE({k}) = %s" if k.endswith("_time") else f"{k} = %s" for k in filters]
     statement = f"SELECT {', '.join(columns)} FROM {table} WHERE " + " AND ".join(where)
@@ -78,7 +75,7 @@ def local_query(statement, params):
 
 
 def _extract_train_query_params(table, filters):
-    if table != "train_tickets" or not set(ROUTE.split()) <= filters.keys():
+    if table != "train_tickets" or not set(ROUTE_COLUMNS) <= filters.keys():
         return None
     return dict(from_city=filters["departure_city"], to_city=filters["arrival_city"],
                 train_date=filters["departure_time"], seat_type=filters.get("seat_type", ""))

@@ -13,6 +13,7 @@ from mcp.client.streamable_http import streamablehttp_client
 from python_a2a import A2AServer, AgentCard, AgentSkill, TaskState, TaskStatus
 
 from SmartVoyage.config import Config
+from SmartVoyage.query_data.ticket_schema import TICKET_COLUMNS_TEXT as table_schema_string
 from SmartVoyage.utils.streaming import FINAL_STYLE, model_turn, query_app
 from SmartVoyage.utils.transport import MODEL_OPTIONS, service_error
 from SmartVoyage.create_logger import logger
@@ -36,56 +37,6 @@ agent_card = AgentCard(
     ],
 )
 
-# 上游三张票务表的完整 DDL 只用于模型理解字段，不会在此执行建表。
-table_schema_string = """
-CREATE TABLE train_tickets (
-    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键，自增，唯一标识每条记录',
-    departure_city VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '出发城市（如“北京”）',
-    arrival_city VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '到达城市（如“上海”）',
-    departure_time DATETIME NOT NULL COMMENT '出发时间（如“2025-08-12 07:00:00”）',
-    arrival_time DATETIME NOT NULL COMMENT '到达时间（如“2025-08-12 11:30:00”）',
-    train_number VARCHAR(20) NOT NULL COMMENT '火车车次（如“G1001”）',
-    seat_type VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '座位类型（如“二等座”）',
-    total_seats INT NOT NULL COMMENT '总座位数（如 1000）',
-    remaining_seats INT NOT NULL COMMENT '剩余座位数（如 50）',
-    price DECIMAL(10, 2) NOT NULL COMMENT '票价（如 553.50）',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间，自动记录插入时间',
-    UNIQUE KEY unique_train (departure_time, train_number)
-) COMMENT='火车票信息表';
-
--- 机票表
-CREATE TABLE flight_tickets (
-    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键，自增，唯一标识每条记录',
-    departure_city VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '出发城市（如“北京”）',
-    arrival_city VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '到达城市（如“上海”）',
-    departure_time DATETIME NOT NULL COMMENT '出发时间（如“2025-08-12 08:00:00”）',
-    arrival_time DATETIME NOT NULL COMMENT '到达时间（如“2025-08-12 10:30:00”）',
-    flight_number VARCHAR(20) NOT NULL COMMENT '航班号（如“CA1234”）',
-    cabin_type VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '舱位类型（如“经济舱”）',
-    total_seats INT NOT NULL COMMENT '总座位数（如 200）',
-    remaining_seats INT NOT NULL COMMENT '剩余座位数（如 10）',
-    price DECIMAL(10, 2) NOT NULL COMMENT '票价（如 1200.00）',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间，自动记录插入时间',
-    UNIQUE KEY unique_flight (departure_time, flight_number)
-) COMMENT='航班机票信息表';
-
--- 演唱会票表
-CREATE TABLE concert_tickets (
-    id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键，自增，唯一标识每条记录',
-    artist VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '艺人名称（如“周杰伦”）',
-    city VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '举办城市（如“上海”）',
-    venue VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '场馆（如“上海体育场”）',
-    start_time DATETIME NOT NULL COMMENT '开始时间（如“2025-08-12 19:00:00”）',
-    end_time DATETIME NOT NULL COMMENT '结束时间（如“2025-08-12 22:00:00”）',
-    ticket_type VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '票类型（如“VIP”）',
-    total_seats INT NOT NULL COMMENT '总座位数（如 5000）',
-    remaining_seats INT NOT NULL COMMENT '剩余座位数（如 100）',
-    price DECIMAL(10, 2) NOT NULL COMMENT '票价（如 880.00）',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间，自动记录插入时间',
-    UNIQUE KEY unique_concert (start_time, artist, ticket_type)
-) COMMENT='演唱会门票信息表';
-"""
-
 # 保留上游五种示例，输出改为实际工具调用或追问，避免混用两套输出协议。
 ticket_prompt = ChatPromptTemplate.from_messages([
     ("system", FINAL_STYLE + "\n" + """你是只读票务查询助手，上海今天为 {today}。将相对日期转换为 YYYY-MM-DD。
@@ -100,11 +51,7 @@ ticket_prompt = ChatPromptTemplate.from_messages([
 2. 机票需要 flight_number，或 departure_city、arrival_city、DATE(departure_time)，可加 cabin_type。
 3. 演唱会需要 city、artist、DATE(start_time)，可加 ticket_type。
 4. 本地票务使用 query_tickets 的 sql 参数，只写单表 SELECT，WHERE 仅用 AND 连接等值条件，
-   值用单引号，日期使用 DATE(时间列)。每张表只查询下列字段。
-train_tickets: id, departure_city, arrival_city, departure_time, arrival_time, train_number, seat_type, price, remaining_seats
-flight_tickets: id, departure_city, arrival_city, departure_time, arrival_time, flight_number, cabin_type, price, remaining_seats
-concert_tickets: id, artist, city, venue, start_time, end_time, ticket_type, price, remaining_seats
-
+   值用单引号，日期使用 DATE(时间列)。字段以末尾的表清单为准。
 调用和回答规则
 独立需求可同一轮调用多个工具。若后续查询依赖前次结果，先等待工具返回。
 用户指定“二等座无票再查一等座”时，只有二等座返回 no_data 才按条件继续。
@@ -116,9 +63,9 @@ error 表示查询失败，可以修正参数重试，不能据此断言无票�
 示例一：火车票 北京 上海 2025-07-31 硬卧
 调用 query_realtime_tickets(from_city="北京", to_city="上海", train_date="2025-07-31", seat_type="硬卧")。
 示例二：机票 上海 广州 2025-09-11 头等舱
-调用 query_tickets，sql 为 SELECT id, departure_city, arrival_city, departure_time, arrival_time, flight_number, cabin_type, price, remaining_seats FROM flight_tickets WHERE departure_city = '上海' AND arrival_city = '广州' AND DATE(departure_time) = '2025-09-11' AND cabin_type = '头等舱'
+调用 query_tickets，sql 为 SELECT * FROM flight_tickets WHERE departure_city = '上海' AND arrival_city = '广州' AND DATE(departure_time) = '2025-09-11' AND cabin_type = '头等舱'
 示例三：演唱会 北京 刀郎 2025-08-23 看台
-调用 query_tickets，sql 为 SELECT id, artist, city, venue, start_time, end_time, ticket_type, price, remaining_seats FROM concert_tickets WHERE city = '北京' AND artist = '刀郎' AND DATE(start_time) = '2025-08-23' AND ticket_type = '看台'
+调用 query_tickets，sql 为 SELECT * FROM concert_tickets WHERE city = '北京' AND artist = '刀郎' AND DATE(start_time) = '2025-08-23' AND ticket_type = '看台'
 示例四：火车票
 追问出发站、到达站和乘车日期，或要查询的样例车次。
 示例五：你好

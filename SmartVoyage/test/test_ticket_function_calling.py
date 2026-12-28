@@ -66,7 +66,9 @@ class TicketLoopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(messages[1].content, "用户原始问题")
         self.assertNotIn("用户原始问题", messages[0].content)
         self.assertIn(table_schema_string, messages[0].content)
-        self.assertEqual(messages[0].content.count("CREATE TABLE"), 3)
+        for table in ("flight_tickets", "train_tickets", "concert_tickets"):
+            self.assertEqual(table_schema_string.count(table + ":"), 1)
+        self.assertNotIn("created_at", table_schema_string)
         for example in ["火车票 北京 上海", "机票 上海 广州", "演唱会 北京 刀郎", "示例四：火车票", "示例五：你好"]:
             self.assertIn(example, messages[0].content)
 
