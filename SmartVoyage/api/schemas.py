@@ -27,5 +27,6 @@ class Run(BaseModel):
     run_id: UUID  # 一次运行。
     session_id: UUID  # 多轮对话共用。
     status: Literal["queued", "running", "completed", "input_required", "partial", "failed"]  # 沿用原有的六种状态。
+    order_id: UUID | None = None  # E08 确认成功时返回持久化订单号。
     text: str = ""
     agents: list[str] = Field(default_factory=list)  # 每个运行独立记录参与专家。

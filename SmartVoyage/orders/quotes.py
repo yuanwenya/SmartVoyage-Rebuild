@@ -1,4 +1,4 @@
-"""E07 报价快照。仅使用本机演示商品，不产生交易。"""
+"""本地演示商品报价及 E07 模拟工具兼容入口。"""
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import re
@@ -78,7 +78,7 @@ def describe(q):
     return (f'【模拟报价】{s["kind"]} {p["item"]} {p["seat"]} · {p["start"]} · {p["route"]}\n\n'
             f'{p["unit"]} 元 × {s["count"]} 张 = {p["total"]} 元{cond}\n\n'
             f'本地样例 {p["source"]} #{p["product_id"]} · 北京时间 {end:%Y-%m-%d %H:%M:%S} 前有效。'
-            '不出票、不扣款、不占库存。')
+            '报价阶段不占库存，确认后仅预占本地演示库存。')
 
 
 def settle(q, owner, decision):

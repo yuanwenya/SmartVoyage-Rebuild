@@ -12,6 +12,14 @@ def request(path, token="", **body):
         return response.json() if response.content else {}
 
 
+def get(path, token):
+    with httpx.Client(base_url=BASE, headers={"Authorization":"Bearer "+token},
+                      trust_env=False,timeout=15) as client:
+        response = client.get(path)
+        response.raise_for_status()
+        return response.json()
+
+
 def follow(token, run, preview, status):
     rid = run["run_id"]
     path = f"/runs/{rid}"

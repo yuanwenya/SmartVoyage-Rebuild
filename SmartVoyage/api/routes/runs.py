@@ -8,6 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from SmartVoyage.api.auth import identity, limit
 from SmartVoyage.api.schemas import NewSession, Run, RunRequest
 from SmartVoyage.services import chat, session, events
+from SmartVoyage.orders import service as orders
 from SmartVoyage.services.storage import transaction
 from SmartVoyage.create_logger import logger
 
@@ -107,9 +108,20 @@ def decide(rid: UUID, body: Decision, uid: str = Depends(identity)):
     if not slots.acquire(blocking=False):
         raise HTTPException(429,"后台繁忙")
     try:
-        sid = session.claim(uid,str(rid),data)
+        sid, replay = session.claim(uid,str(rid),data)
     except Exception:
         slots.release()
         raise
-    execute(uid,sid,str(rid),"",resume=True,decision=data)
-    return session.get_run(uid,str(rid))
+    if replay:
+        slots.release()
+    else:
+        # 运行编号取自经过认证的路径，不由请求体指定。
+        execute(uid,sid,str(rid),"",resume=True,decision={**data,"run_id":str(rid)})
+    result = session.get_run(uid,str(rid))
+    order = orders.for_run(uid,str(rid))
+    if order:
+        # 即使请求在订单提交和写回会话之间重试，也能得到同一订单号。
+        result["order_id"] = order["id"]
+        if result["status"] == "running":
+            result["text"] = orders.receipt(order)
+    return result

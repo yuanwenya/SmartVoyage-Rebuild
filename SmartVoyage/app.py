@@ -586,6 +586,22 @@ def quote_cards(state):
         return True
 
 
+def order_cards(state):
+    with st.expander("我的演示订单"):
+        try:
+            for order in subscriber.get("/orders",state.token):
+                oid = order["id"]
+                status = "已预占" if order["status"]=="reserved" else "已取消"
+                st.write(f'{order["description"]} {order["seat"]} × {order["quantity"]} · '
+                         f'{order["total"]} 元 · {status}')
+                st.caption(oid)
+                if order["status"]=="reserved" and st.button("取消并释放库存",key="cancel_"+oid):
+                    subscriber.request(f"/orders/{oid}/cancel",state.token)
+                    st.rerun()
+        except httpx.HTTPError:
+            st.warning("订单接口暂不可用。")
+
+
 def render_page():
     st.set_page_config(
         page_title="SmartVoyage · A2A 旅行智能助手",
@@ -746,8 +762,10 @@ def render_page():
             state.previews = {}
             st.rerun()
 
-        if state.get("token") and quote_cards(state):
-            return
+        if state.get("token"):
+            order_cards(state)
+            if quote_cards(state):
+                return
         prompt = None
         user_input = st.chat_input("请输入旅行需求，例如「北京到上海的机票」…")
         if st.session_state.pending_prompt:

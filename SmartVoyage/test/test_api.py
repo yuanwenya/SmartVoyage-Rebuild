@@ -3,6 +3,9 @@ import json
 import secrets
 import unittest
 from unittest.mock import patch, Mock
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from SmartVoyage.orders import repository
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -18,6 +21,38 @@ from SmartVoyage.test.test_main import plan
 
 
 class ApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        repository.setup()
+
+    def stock_fixture(self, count=1):
+        code = "E08" + secrets.token_hex(6).upper()
+        with transaction() as cur:
+            cur.execute("INSERT INTO flight_tickets(departure_city,arrival_city,departure_time,arrival_time,"
+                        "flight_number,cabin_type,total_seats,remaining_seats,price) "
+                        "VALUES('北京','上海','2026-02-04 08:15:00','2026-02-04 10:30:00',"
+                        "%s,'商务舱',%s,%s,2680.00)", (code,count,count))
+            product_id = cur.lastrowid
+        self.addCleanup(self.delete_product,product_id)
+        return f"模拟预订 航班 2026-02-04 {code} 商务舱 1张",product_id
+
+    def delete_product(self, product_id):
+        with transaction() as cur:
+            cur.execute("DELETE FROM flight_tickets WHERE id=%s", (product_id,))
+
+    def stock(self, product_id):
+        with transaction() as cur:
+            cur.execute("SELECT remaining_seats FROM flight_tickets WHERE id=%s", (product_id,))
+            return cur.fetchone()["remaining_seats"]
+
+    def offer(self, prompt, headers):
+        response = self.client.post("/runs",json={"prompt":prompt},headers=headers)
+        self.assertEqual(response.status_code,202)
+        rid = response.json()["run_id"]
+        pending = self.client.post("/quotes/pending",headers=headers).json()
+        quote = next(row["quote"] for row in pending if row["run_id"]==rid)
+        return rid,dict(version=quote["version"],accept=True)
+
     def setUp(self):
         self.prefix = "it_" + uuid4().hex
         self.client = TestClient(app, client=(self.prefix, 9000))
@@ -44,6 +79,9 @@ class ApiTests(unittest.TestCase):
         keys = self.tokens + ["sv:limit:" + name + ":" + self.prefix for name in ("register", "login")]
         with transaction() as cur:
             for uid in self.users:
+                for table in ("sv_order_requests","sv_reservations","sv_order_items"):
+                    cur.execute(f"DELETE c FROM {table} c JOIN sv_orders o ON o.id=c.order_id WHERE o.user_id=%s", (uid,))
+                cur.execute("DELETE FROM sv_orders WHERE user_id=%s", (uid,))
                 keys.extend(["sv:limit:run:" + uid, "sv:limit:session:" + uid])
                 cur.execute("DELETE m FROM sv_messages m JOIN sv_runs r ON m.run_id=r.id "
                             "JOIN sv_sessions s ON r.session_id=s.id WHERE s.user_id=%s", (uid,))
@@ -61,25 +99,68 @@ class ApiTests(unittest.TestCase):
         return result
 
     def test_quote(self):
-        q = "模拟预订 航班 2026-02-04 CA1521 商务舱 2张"
+        q, product_id = self.stock_fixture()
         other = self.account(dict(self.data,username=self.prefix+"_b"))
-        with patch("SmartVoyage.orders.quotes.order_flight",return_value="模拟回执") as tool:
-            r = self.ask(q)
-            self.assertEqual(r["status"],"running")
-            path = "/runs/"+r["run_id"]+"/decision"
-            pending = self.client.post("/quotes/pending",headers=self.a).json()
-            quote = pending[0]["quote"]
-            self.assertEqual(quote["product"]["total"],"5360.00")
-            with patch.object(session,"get_run",side_effect=[{"status":"queued"},r]):
-                self.assertIn("event: quote",self.client.get("/runs/"+r["run_id"]+"/events",headers=self.a).text)
-            body = dict(version=quote["version"],accept=True)
-            self.assertEqual(self.client.post(path,json=body,headers=other).status_code,404)
-            self.assertEqual(self.client.post(path,json=dict(body,version=str(uuid4())),headers=self.a).status_code,409)
-            self.assertEqual(self.client.post(path,json=dict(body,price=1),headers=self.a).status_code,422)
-            tool.assert_not_called()
-            self.assertEqual(self.client.post(path,json=body,headers=self.a).json()["text"],"模拟回执")
-            self.assertEqual(self.client.post(path,json=body,headers=self.a).status_code,409)
-            tool.assert_called_once_with("2026-02-04","CA1521","商务舱",2)
+        rid, body = self.offer(q,self.a)
+        path = "/runs/"+rid+"/decision"
+        r = self.client.get("/runs/"+rid,headers=self.a).json()
+        self.assertEqual(r["status"],"running")
+        with patch.object(session,"get_run",side_effect=[{"status":"queued"},r]):
+            self.assertIn("event: quote",self.client.get("/runs/"+rid+"/events",headers=self.a).text)
+        self.assertEqual(self.client.post(path,json=body,headers=other).status_code,404)
+        self.assertEqual(self.client.post(path,json=dict(body,version=str(uuid4())),headers=self.a).status_code,409)
+        self.assertEqual(self.client.post(path,json=dict(body,price=1),headers=self.a).status_code,422)
+        self.assertEqual(self.stock(product_id),1)
+        first = self.client.post(path,json=body,headers=self.a).json()
+        again = self.client.post(path,json=body,headers=self.a).json()
+        oid = first["order_id"]
+        self.assertTrue(oid)
+        self.assertEqual(first["status"],"completed")
+        self.assertEqual(again["order_id"],oid)
+        self.assertEqual(self.stock(product_id),0)
+        order_path = "/orders/"+oid
+        self.assertEqual(self.client.get(order_path,headers=other).status_code,404)
+        self.assertEqual(self.client.post(order_path+"/cancel",headers=other).status_code,404)
+        self.assertEqual(self.client.get(order_path,headers=self.a).json()["total"],2680.0)
+        for _ in range(2):
+            self.assertEqual(self.client.post(order_path+"/cancel",headers=self.a).json()["status"],"cancelled")
+            self.assertEqual(self.stock(product_id),1)
+
+    def test_last_ticket(self):
+        q, product_id = self.stock_fixture()
+        other = self.account(dict(self.data,username=self.prefix+"_b"))
+        offers = [(headers,*self.offer(q,headers)) for headers in (self.a,other)]
+        barrier = Barrier(2)
+
+        def confirm(offer):
+            headers,rid,body = offer
+            barrier.wait(timeout=10)
+            with TestClient(app) as client:
+                return client.post("/runs/"+rid+"/decision",json=body,headers=headers).json()
+
+        with ThreadPoolExecutor(2) as pool:
+            first, second = pool.map(confirm,offers)
+        self.assertEqual({first["status"],second["status"]},{"completed","input_required"})
+        self.assertEqual(sum(bool(row["order_id"]) for row in (first,second)),1)
+        self.assertEqual(self.stock(product_id),0)
+
+    def test_reserve_rollback(self):
+        q, product_id = self.stock_fixture()
+        rid, body = self.offer(q,self.a)
+        original = repository.insert
+
+        def fail_after_insert(*args):
+            original(*args)
+            raise RuntimeError("after all writes")
+
+        with patch.object(repository,"insert",side_effect=fail_after_insert):
+            result = self.client.post("/runs/"+rid+"/decision",json=body,headers=self.a).json()
+        self.assertEqual(result["status"],"failed")
+        self.assertIsNone(result["order_id"])
+        self.assertEqual(self.stock(product_id),1)
+        with transaction() as cur:
+            cur.execute("SELECT id FROM sv_orders WHERE run_id=%s",(rid,))
+            self.assertIsNone(cur.fetchone())
 
     def test_quote_limits(self):
         from SmartVoyage.orders import quotes

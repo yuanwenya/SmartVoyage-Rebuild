@@ -1,6 +1,7 @@
 """所有会话与运行都从登录用户出发查询，跨用户统一返回 404。"""
 import json
 from SmartVoyage.services.events import record
+from SmartVoyage.orders import repository, service as orders
 from uuid import uuid4
 from fastapi import HTTPException
 from SmartVoyage.services.storage import transaction
@@ -109,11 +110,16 @@ def claim(uid, rid, decision):
         cur.execute("SELECT kind,payload FROM sv_events WHERE run_id=%s AND kind IN ('quote','decision') "
                     "ORDER BY seq DESC LIMIT 1 FOR UPDATE",(rid,))
         event = cur.fetchone()
+        # 已经提交的同版本确认返回原订单。拒绝或旧版本继续走冲突分支。
+        if event and event["kind"] == "decision" and decision["accept"]:
+            previous = json.loads(event["payload"])
+            if previous == decision and repository.by_run(cur,uid,rid):
+                return row["session_id"], True
         if (row["status"] != "running" or not event or event["kind"] != "quote" or
                 json.loads(event["payload"])["quote"]["version"] != decision["version"]):
             raise HTTPException(409,"报价已处理或版本不匹配")
         record(cur,rid,"decision",**decision)
-        return row["session_id"]
+        return row["session_id"], False
 
 
 def recover():
@@ -134,7 +140,15 @@ def recover():
                 if not event:
                     pending.append((row["uid"], row["sid"], rid))
                     continue  # 事务结束后再恢复图，避免在锁内执行模型。
-                # 已领取决策但终态未提交，禁止重放或重复发布报价。
+                # 如果订单事务已提交，补写回执。无需重放确认或再次扣库存。
+                order = repository.by_run(cur,row["uid"],rid)
+                if order:
+                    text = orders.receipt(order)
+                    cur.execute("INSERT INTO sv_messages(run_id,role,content) VALUES(%s,'assistant',%s)", (rid,text))
+                    record(cur,rid,"result",text=text,agents=[])
+                    record(cur,rid,"done",status="completed")
+                    cur.execute("UPDATE sv_runs SET status='completed' WHERE id=%s", (rid,))
+                    continue
                 text = "确认流程中断，结果待核实，未自动重试。"
             else:
                 text = "运行开始前服务中断，任务未执行。"

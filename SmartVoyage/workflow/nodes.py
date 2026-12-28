@@ -1,7 +1,7 @@
 from SmartVoyage.knowledge.modes import DEFAULT_MODE
 import asyncio
 from langgraph.types import interrupt
-from SmartVoyage.orders import quotes
+from SmartVoyage.orders import quotes, service as orders
 from SmartVoyage.services import chat
 from SmartVoyage.utils.streaming import SentenceBuffer
 from .state import State
@@ -75,7 +75,11 @@ class Nodes:
         # resume 会重进本节点，报价在上个节点已写入检查点。
         decision = interrupt(s["quote"])
         try:
-            text = quotes.settle(s["quote"], s["owner"], decision)
+            if decision.get("run_id") and decision["accept"]:
+                order = orders.reserve(s["owner"],decision["run_id"],s["quote"],decision)
+                text = orders.receipt(order)
+            else:
+                text = quotes.settle(s["quote"], s["owner"], decision)
             result = ("completed", text)
         except ValueError as exc:
             result = ("input_required", str(exc))

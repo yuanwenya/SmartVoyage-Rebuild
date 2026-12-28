@@ -8,11 +8,14 @@ from SmartVoyage.api import auth
 from SmartVoyage.api.routes.events import router as events_router
 from SmartVoyage.api.routes.runs import router, recover_runs
 from SmartVoyage.services.storage import cache
+from SmartVoyage.orders.repository import setup as setup_orders
+from SmartVoyage.api.routes.orders import router as orders_router
 
 app = FastAPI(title="SmartVoyage", version="0.2.0")
 app.include_router(events_router)  # E03 事件订阅。
 app.include_router(auth.router)  # 注册身份接口。
 app.include_router(router)  # 注册会话与运行接口。
+app.include_router(orders_router)
 
 
 @app.middleware("http")
@@ -45,5 +48,6 @@ if __name__ == "__main__":
     import socket
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 8010))  # 先占用端口，避免重复启动时误判现有任务已中断。
+        setup_orders()  # 表迁移先于恢复中的订单查询。
         recover_runs()  # 单实例仅恢复安全节点，不重发订单。
         uvicorn.Server(uvicorn.Config(app, workers=1)).run(sockets=[sock])  # 使用已经绑定的套接字。

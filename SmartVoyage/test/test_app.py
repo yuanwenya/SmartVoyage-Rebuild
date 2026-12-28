@@ -128,7 +128,8 @@ class WebTests(unittest.TestCase):
         self.assertEqual(views[-1], response)
         self.assertEqual(self.state.llm.mock_calls, [])
 
-    def test_mode_selector(self):
+    @patch.object(app.subscriber,"get",return_value=[])
+    def test_mode_selector(self,_orders):
         page = AppTest.from_file(app.__file__, default_timeout=45)
         page.session_state["token"] = "offline"
         with patch.object(app.subscriber, "request",side_effect=lambda path,*a,**kw: [] if path=="/quotes/pending" else {"session_id":"sid","run_id":"rid"}) as send, \
@@ -143,7 +144,8 @@ class WebTests(unittest.TestCase):
                 if not mode:
                     self.assertNotIn("mode",sent.kwargs)
 
-    def test_quote_buttons(self):
+    @patch.object(app.subscriber,"get",return_value=[])
+    def test_quote_buttons(self,_orders):
         page = AppTest.from_file(app.__file__,default_timeout=45)
         page.session_state["token"]="offline"
         pending=[dict(run_id="demo",session_id="sid",text="报价 5360 元",quote={"version":"v1"})]
