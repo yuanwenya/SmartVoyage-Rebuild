@@ -128,6 +128,21 @@ class WebTests(unittest.TestCase):
         self.assertEqual(views[-1], response)
         self.assertEqual(self.state.llm.mock_calls, [])
 
+    def test_mode_selector(self):
+        page = AppTest.from_file(app.__file__, default_timeout=45)
+        page.session_state["token"] = "offline"
+        with patch.object(app.subscriber, "request",return_value={"session_id":"sid","run_id":"rid"}) as send, \
+             patch.object(app.subscriber, "follow",return_value={"text":"完成","agents":[]}):
+            page.run()
+            for index,mode in enumerate((None,"vector","hybrid","rerank",None)):
+                page.selectbox[0].select_index(index%4).run()
+                page.chat_input[0].set_value("星桥园几点开门").run()
+                self.assertFalse(page.exception)
+                self.assertEqual(send.call_args.args[0], "/runs")
+                self.assertEqual(send.call_args.kwargs.get("mode"),mode)
+                if not mode:
+                    self.assertNotIn("mode",send.call_args.kwargs)
+
     def test_page(self):
         # 预置模型，避免读写密钥和访问真实模型。检查重跑、快捷按钮、清空。
         outputs = iter([plan({"weather": ""}, "哪天？"), plan({"attraction": "北京景点"}), "故宫"])

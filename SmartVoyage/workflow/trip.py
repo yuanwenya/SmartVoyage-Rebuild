@@ -1,4 +1,5 @@
 """E06 单人单程教学行程，不执行预订。"""
+from SmartVoyage.knowledge.modes import DEFAULT_MODE, Mode
 import json
 import re
 from langchain_core.messages import SystemMessage, HumanMessage
@@ -59,7 +60,7 @@ def money(cents):
     return f"{Decimal(cents)/100:.2f} 元"
 
 
-def guides(city, end):
+def guides(city, end, mode: Mode = DEFAULT_MODE):
     # 原文仍通过 MCP 获取。目录元数据只负责城市、室内属性和闭馆日。
     options = {}
     for path in sorted(DOCS.glob("*.json")):
@@ -67,7 +68,7 @@ def guides(city, end):
         if doc.get("city") != city:
             continue
         name = doc["place"]
-        hits = [h for h in lookup(name+" 开放时间 预约 游览路线 攻略")
+        hits = [h for h in lookup(name+" 开放时间 预约 游览路线 攻略", mode=mode)
                 if h["source"] == path.name and h["version"] == doc["version"]
                 and h["until"] >= int(end.strftime("%Y%m%d"))]
         if hits:
@@ -114,9 +115,9 @@ def plan_days(llm, payload):
     raise ValueError("行程格式或约束校验失败")
 
 
-def make_trip(data, llm, prompt, previous):
+def make_trip(data, llm, prompt, previous, mode: Mode = DEFAULT_MODE):
     start, days, total = parse(data)
-    options = guides(data["city"], start+timedelta(days=days-1))
+    options = guides(data["city"], start+timedelta(days=days-1), mode=mode)
     required = (data.get("place") or "").strip()
     if not options or (required and required not in options):
         return "input_required","缺少目的地或指定景点的有效攻略，请调整地点或补充资料。"

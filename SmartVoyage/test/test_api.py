@@ -60,6 +60,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(result["run_id"], r.json()["run_id"])
         return result
 
+    def test_modes(self):
+        with patch.object(chat, "chat", return_value=chat.Answer("完成", [])) as fn:
+            for value in (None, "vector", "hybrid", "rerank"):
+                self.ask(**({"mode":value} if value else {}))
+                self.assertEqual(fn.call_args.kwargs["mode"], value or "rerank")
+            r = self.client.post("/runs",json={"prompt":"景点","mode":"oops"},headers=self.a)
+            self.assertEqual(r.status_code,422)
+            self.assertEqual(fn.call_count,4)
+
     def test_events(self):
         def answer(*args, preview, **kwargs):
             preview(0, "晴。")

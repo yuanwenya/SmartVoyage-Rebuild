@@ -1,4 +1,5 @@
 """E02 HTTP 数据模型。"""
+from SmartVoyage.knowledge.modes import DEFAULT_MODE, Mode
 from typing import Literal
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -18,6 +19,7 @@ class NewSession(BaseModel):
 class RunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)  # 拒绝 E01 的客户端 history。
     prompt: str = Field(min_length=1, max_length=2000)
+    mode: Mode = DEFAULT_MODE  # 省略时采用混合检索加重排。
     session_id: UUID | None = None  # 首轮可省略。历史由服务器读取，禁止传入他人的消息。
 
 

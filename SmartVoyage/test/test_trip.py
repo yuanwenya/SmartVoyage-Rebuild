@@ -70,5 +70,7 @@ class TripTests(unittest.TestCase):
         self.llm.invoke.return_value.content='[{"place":"风帆展馆","activity":"先看古船模型"},{"place":"青杉湿地","activity":"安静观鸟"}]'
         r = graph.run(self.nodes,self.inputs)
         self.assertEqual(r["status"],"completed")
+        r = graph.run(self.nodes,{**self.inputs,"mode":"hybrid"})
+        self.assertTrue(all(c.kwargs["mode"]=="hybrid" for c in args[1].call_args_list[-4:]))
         self.assertIn("wind.json",r["text"])
         self.assertNotIn("star.json",r["text"])

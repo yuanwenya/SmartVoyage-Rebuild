@@ -1,3 +1,4 @@
+from SmartVoyage.knowledge.modes import DEFAULT_MODE, Mode
 import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -8,7 +9,7 @@ from .ranking import bm25, rrf, rerank, relevance
 FIELDS = ["place","source","version","section","topic","terms","text","until"]
 
 
-def rank(question, mode="rerank", active=ACTIVE, vector=None):
+def rank(question, mode: Mode = DEFAULT_MODE, active=ACTIVE, vector=None):
     info = json.loads(active.read_text("utf8"))
     if info["model"] != MODEL:
         raise ValueError("向量模型已变化，请重建索引")
@@ -28,7 +29,7 @@ def rank(question, mode="rerank", active=ACTIVE, vector=None):
     return fused if mode == "hybrid" else rerank(question, fused)
 
 
-def search(question, active=ACTIVE):
+def search(question, active=ACTIVE, *, mode: Mode = DEFAULT_MODE):
     # BM25 独立命中的片段没有 distance，统一按主题核验。
     return [{k:r[k] for k in ("source","version","section","text","until","id")}
-            for r in rank(question, active=active) if relevance(question,r)][:3]
+            for r in rank(question, mode=mode, active=active) if relevance(question,r)][:3]

@@ -1,4 +1,5 @@
 """同一用户可有多个会话，每轮运行只属于一个会话。"""
+from SmartVoyage.knowledge.modes import DEFAULT_MODE, Mode
 from threading import BoundedSemaphore, Thread
 from SmartVoyage.workflow.graph import discard
 from uuid import UUID
@@ -30,7 +31,7 @@ def list_messages(sid: UUID, uid: str = Depends(identity)):
     return session.messages(uid, str(sid))  # 路径参数先通过 UUID 校验。
 
 
-def execute(uid, sid, rid, prompt, resume=False):
+def execute(uid, sid, rid, prompt, resume=False, mode: Mode = DEFAULT_MODE):
     thread_id = f"{uid}:{rid}"  # 每轮独立，身份和编号来自服务器。
     try:
         if not resume:
@@ -38,7 +39,7 @@ def execute(uid, sid, rid, prompt, resume=False):
         try:
             previous = "" if resume else chat.history(session.messages(uid, sid, recent=True))  # 从 MySQL 取最近三轮再拼接。
             answer = chat.chat(prompt, previous, order_last=True, correct=False,
-                               thread_id=thread_id, resume=resume,
+                               thread_id=thread_id, resume=resume, mode=mode,
                                preview=lambda i, text: events.preview(rid, i, text))  # 模型推理不持有数据库锁。
         except Exception as exc:
             logger.error("运行 %s 异常 %s", rid, type(exc).__name__)  # 不记录密码和用户问题。
@@ -69,7 +70,7 @@ def create_run(body: RunRequest, background: BackgroundTasks, response: Response
         raise HTTPException(429, "后台繁忙")
     try:
         rid, sid = session.enqueue(uid, body)  # 写入会话、运行与用户消息。
-        background.add_task(execute, uid, sid, rid, body.prompt)  # 后台只携带身份编号，不传密码或令牌。
+        background.add_task(execute, uid, sid, rid, body.prompt, mode=body.mode)  # 后台只携带身份编号，不传密码或令牌。
     except Exception:
         slots.release()  # 登记失败时后台无法释放，必须在这里释放。
         raise

@@ -496,9 +496,16 @@ def agent_card_html(name, info):
 # ---------------------------------------------------------------
 # 处理一轮对话
 # ---------------------------------------------------------------
+def retrieval_args(state):
+    # 使用默认设置时省略字段，兼容旧版请求。重跑页面也沿用提交时的选择。
+    mode = getattr(state, "pending_mode", None)
+    return {"mode": mode} if mode else {}
+
+
 def generate_response(prompt, preview=None):
     answer = shared.chat(prompt, previous_messages(), llm=st.session_state.llm,  # 页面只传本轮上下文。
-                         client_for=get_agent_client, preview=preview, planner=intent_agent)  # 预览回调在页面线程执行。
+                         client_for=get_agent_client, preview=preview, planner=intent_agent,
+                         **retrieval_args(st.session_state))  # 预览回调在页面线程执行。
     return answer.text, answer.agents  # 现有渲染与历史记录代码仍接收两个值。
 
 
@@ -534,7 +541,7 @@ def stream_pipeline(prompt):
     if getattr(state, "token", None):
         if not state.get("active"):
             state.active = subscriber.request("/runs", state.token, prompt=prompt,
-                                              session_id=state.get("sid"))  # 首轮为 None。
+                                              session_id=state.get("sid"), **retrieval_args(state))  # 首轮为 None。
             state.sid = state.active["session_id"]
         if partial:
             preview(*next(iter(partial.items())))  # 页面重跑时重绘已收到的快照。
@@ -596,6 +603,13 @@ def render_page():
             """,
             unsafe_allow_html=True,
         )
+
+        # 只控制需要知识库的任务，保持原有 POST /runs 地址不变。
+        choices = {"使用默认设置": None, "向量检索": "vector",
+                   "混合检索（向量 + BM25）": "hybrid", "混合检索 + 重排": "rerank"}
+        selected = st.selectbox("知识检索方式", list(choices), key="retrieval_choice",
+                                disabled=bool(state.get("pending_processing") or state.get("active")))
+        st.caption("默认使用混合检索 + 重排。仅影响景点知识问答和行程规划。")
 
         if getattr(state, "token", None) and st.button("退出登录"):
             try:
@@ -716,6 +730,7 @@ def render_page():
             now = datetime.now(pytz.timezone("Asia/Shanghai")).strftime("%H:%M:%S")
             st.session_state.messages.append({"role": "user", "content": prompt, "time": now})
             # 先保存用户气泡，下一次重跑再处理任务。
+            state.pending_mode = choices[selected]  # 固定本轮选择，避免重跑时串用。
             st.session_state.pending_processing = prompt
             st.rerun()
 

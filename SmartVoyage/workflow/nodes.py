@@ -1,3 +1,4 @@
+from SmartVoyage.knowledge.modes import DEFAULT_MODE
 import asyncio
 from SmartVoyage.services import chat
 from SmartVoyage.utils.streaming import SentenceBuffer
@@ -66,7 +67,7 @@ class Nodes:
             return {"evidence": []}  # 普通推荐保留原有模型路径。
         try:
             # 在生成之前完成检索，空结果直接走追问分支。
-            hits = lookup(query)
+            hits = lookup(query, mode=s.get("mode", DEFAULT_MODE))
             if hits:
                 return {"evidence": hits}
             result = ("input_required", "没有找到匹配且在有效期内的资料，请补充景点或查询主题。")
@@ -112,7 +113,8 @@ class Nodes:
 
     def itinerary(self, s: State):
         try:
-            result = make_trip(s["trip"], self.llm, s["prompt"], s["previous"])
+            result = make_trip(s["trip"], self.llm, s["prompt"], s["previous"],
+                               mode=s.get("mode", DEFAULT_MODE))
         except Exception as exc:
             chat.logger.warning("行程查询失败 %s", type(exc).__name__)
             result = ("failed","行程资料服务异常，请检查知识 MCP 和数据库。")

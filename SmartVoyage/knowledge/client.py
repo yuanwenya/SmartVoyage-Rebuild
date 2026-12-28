@@ -1,3 +1,4 @@
+from SmartVoyage.knowledge.modes import DEFAULT_MODE, Mode
 import json
 import requests
 from .ingest import DOCS
@@ -9,14 +10,14 @@ def needs_sources(question):
     return any(k in question for k in places + ["知识库", "规则", "开放时间", "预约", "闭园", "门票价格"])
 
 
-def lookup(question):
+def lookup(question, mode: Mode = DEFAULT_MODE):
     with requests.Session() as client:
         client.trust_env = False
         # 向本地无状态 MCP 服务显式调用 search_guides。
         response = client.post("http://127.0.0.1:8004/mcp", timeout=40,
             headers={"Accept":"application/json, text/event-stream"},
             json={"jsonrpc":"2.0", "id":1, "method":"tools/call",
-                  "params":{"name":"search_guides","arguments":{"question":question}}})
+                  "params":{"name":"search_guides","arguments":{"question":question, "mode":mode}}})
         response.raise_for_status()
         result = response.json()["result"]
         if result.get("isError"):

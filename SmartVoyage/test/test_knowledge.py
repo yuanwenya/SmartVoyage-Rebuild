@@ -50,10 +50,11 @@ class KnowledgeTests(unittest.TestCase):
             config={"configurable":{"thread_id":"test"}}
             with SqliteSaver.from_conn_string(str(graph.DB)) as saver:
                 g=graph.build(self.nodes,saver,["retrieve"])
-                g.invoke(self.inputs,config,durability="sync")
+                g.invoke({**self.inputs,"mode":"vector"},config,durability="sync")
                 self.assertEqual(g.get_state(config).next,("attraction",))
             r=graph.run(self.nodes,None,"test",True)
             self.assertEqual(r["status"],"input_required")
+            self.assertEqual([c.kwargs["mode"] for c in lookup.call_args_list], ["vector","vector"])
             self.called.assert_not_called()
 
     @patch("SmartVoyage.knowledge.index.embed",side_effect=TimeoutError)

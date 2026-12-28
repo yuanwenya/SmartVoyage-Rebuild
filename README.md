@@ -102,6 +102,8 @@ docker compose -f .\SmartVoyage\docker-compose.yml up -d --wait milvus
 
 ### 混合检索与行程规划
 
+登录后在侧栏选择「知识检索方式」。使用默认设置时省略 `mode`，后端默认执行 `rerank`。也可以在 `POST /runs` 的 JSON 请求体中提交 `{"prompt":"星桥园预约和步行攻略","mode":"hybrid"}`。可选值为 `vector`（向量）、`hybrid`（向量与 BM25+ 融合）、`rerank`（融合后重排）。模式只影响景点知识问答和行程攻略，随本轮检查点保存，不改变 URL。
+
 建库后运行 `.\.venv\Scripts\python.exe -B -m SmartVoyage.eval.compare`。固定的 [12 条问题](SmartVoyage/eval/questions.json) 对应 star.json v2.0 默认片段编号，换库或改切片后要重新标注。问题一次批量向量化。比较向量、jieba 搜索分词 + rank-bm25 的 BM25Plus + RRF、融合加主题规则重排的候选 Recall@2、MRR 和平均检索耗时。无答案问题另计主题过滤拒答数。当前 BM25+ 每次读取有效片段，适用于最多 16000 条的小集合。
 
 启动服务后可问“请用历史样例规划 2026-02-04 从北京到上海游览星桥园的两天单人行程，总预算 3000 元，不订票。”接着说“改成三天，总预算改为 4000 元”。[行程节点](SmartVoyage/workflow/trip.py) 使用虚构攻略与本地天气、车票和机票样例，按单人单程、1 至 7 天计算。每日额度是预算分配，未报价费用需要另行核实，不执行下单。
