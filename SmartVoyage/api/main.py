@@ -10,12 +10,14 @@ from SmartVoyage.api.routes.runs import router, recover_runs
 from SmartVoyage.services.storage import cache
 from SmartVoyage.orders.repository import setup as setup_orders
 from SmartVoyage.api.routes.orders import router as orders_router
+from SmartVoyage.api.routes.payments import router as payments_router
 
 app = FastAPI(title="SmartVoyage", version="0.2.0")
 app.include_router(events_router)  # E03 事件订阅。
 app.include_router(auth.router)  # 注册身份接口。
 app.include_router(router)  # 注册会话与运行接口。
 app.include_router(orders_router)
+app.include_router(payments_router)
 
 
 @app.middleware("http")

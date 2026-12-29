@@ -65,6 +65,85 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(order["status"],"cancelled")
         self.assertEqual(self.stock(product_id),1)
 
+    def paid_fixture(self):
+        q,pid = self.stock_fixture()
+        rid,body = self.offer(q,self.a)
+        order = self.client.post("/runs/"+rid+"/decision",json=body,headers=self.a).json()
+        self.assertTrue(order["order_id"])
+        return order["order_id"],pid
+
+    def test_payment_callback(self):
+        from SmartVoyage.payments import service
+        from SmartVoyage.payments.sandbox import Sandbox
+        import os
+        with patch.dict(os.environ,{"SV_SANDBOX_SECRET":"not-a-production-key"*3}):
+            oid,pid = self.paid_fixture()
+            pay = service.start(self.users[0],oid)
+            provider = Sandbox()
+            body,sig = provider.capture(pay["id"],pay["amount_cents"])
+            self.assertEqual(len(list(service.reconcile(provider))),1)
+            bad = json.loads(body)
+            for change in ({"amount_cents":1},{"merchant":"other"},{"currency":"USD"}):
+                data = json.dumps({**bad,**change}).encode()
+                result = self.client.post("/payments/sandbox/webhook",content=data,
+                                          headers={"X-Sandbox-Signature":provider.signature(data)})
+                self.assertEqual(result.status_code,400)
+            self.assertEqual(self.client.post("/payments/sandbox/webhook",content=body,
+                                 headers={"X-Sandbox-Signature":"bad"}).status_code,400)
+            for _ in range(2):
+                result = self.client.post("/payments/sandbox/webhook",content=body,
+                                          headers={"X-Sandbox-Signature":sig})
+                self.assertEqual(result.json()["status"],"paid")
+            self.assertEqual(self.client.get("/orders/"+oid,headers=self.a).json()["status"],"paid")
+            self.assertEqual(self.stock(pid),0)
+            self.assertFalse(list(service.reconcile(provider)))
+
+    def test_late_callback_refund_retry(self):
+        from SmartVoyage.payments import service
+        from SmartVoyage.payments.sandbox import Sandbox
+        import os
+        with patch.dict(os.environ,{"SV_SANDBOX_SECRET":"not-a-production-key"*3}):
+            oid,pid = self.paid_fixture()
+            pay = service.start(self.users[0],oid)
+            self.client.post("/orders/"+oid+"/cancel",headers=self.a)
+            provider = Sandbox()
+            body,sig = provider.capture(pay["id"],pay["amount_cents"])
+            self.assertEqual(service.callback(body,sig,provider)["status"],"refund_pending")
+            self.assertEqual(self.stock(pid),1)
+            with patch.object(provider,"refund",side_effect=TimeoutError):
+                self.assertTrue(service.refund_once(provider))
+            with transaction() as cur:
+                cur.execute("SELECT refund_attempts,status FROM sv_payments WHERE id=%s",(pay["id"],))
+                self.assertEqual(cur.fetchone(),dict(refund_attempts=1,status="refund_pending"))
+                cur.execute("UPDATE sv_payments SET retry_at=UTC_TIMESTAMP(6) WHERE id=%s",(pay["id"],))
+            self.assertTrue(service.refund_once(provider))
+            self.assertEqual(service.callback(body,sig,provider)["status"],"refunded")
+            self.assertEqual(self.stock(pid),1)
+            self.assertFalse(list(service.reconcile(provider)))
+
+    def test_paid_order_refund(self):
+        from SmartVoyage.payments import service
+        from SmartVoyage.payments.sandbox import Sandbox
+        import os
+        with patch.dict(os.environ,{"SV_SANDBOX_SECRET":"not-a-production-key"*3}):
+            oid,pid = self.paid_fixture()
+            result = self.client.post("/orders/"+oid+"/sandbox/pay",headers=self.a)
+            self.assertEqual(result.json()["status"],"paid")
+            self.assertEqual(self.client.post("/orders/"+oid+"/cancel",headers=self.a).status_code,409)
+            other = self.account(dict(self.data,username=self.prefix+"_b"))
+            self.assertEqual(self.client.post("/orders/"+oid+"/refund",headers=other).status_code,404)
+            for _ in range(2):
+                self.assertEqual(self.client.post("/orders/"+oid+"/refund",headers=self.a).json()["status"],"refund_pending")
+            # 供应商已退款但商户尚未保存：下一轮必须复用原退款号。
+            provider = Sandbox()
+            pay = service.start(self.users[0],oid)
+            ref = provider.refund(pay["id"],pay["provider_id"],pay["amount_cents"])
+            self.assertTrue(service.refund_once(provider))
+            self.assertEqual(self.client.get("/orders",headers=self.a).json()[0]["refund_id"],ref)
+            order = self.client.get("/orders/"+oid,headers=self.a).json()
+            self.assertEqual(order["status"],"cancelled")
+            self.assertEqual(self.stock(pid),1)
+
     def stock(self, product_id):
         with transaction() as cur:
             cur.execute("SELECT remaining_seats FROM flight_tickets WHERE id=%s", (product_id,))

@@ -26,4 +26,6 @@ def cancel_order(oid: UUID, uid: str = Depends(identity)):
     order = service.cancel(uid,str(oid))
     if not order:
         raise HTTPException(404,"订单不存在")
+    if order["status"] == "paid":
+        raise HTTPException(409,"已支付订单请发起退款")
     return order
