@@ -44,6 +44,17 @@ RabbitMQ 仅在本机开放 5673，默认凭据用于本地教学。可在首次
 
 [发件箱](SmartVoyage/workers/publisher.py) 周期扫描到期订单并重投未确认事件。[消费者](SmartVoyage/workers/consumer.py) 在事务提交后确认消息。同一消息重投时会识别消费记录。到期取消与手工取消共用释放 SQL。默认以 15 分钟预占期限和 worker 扫描频率为准，RabbitMQ 离线期间会积累待处理记录。
 
+### E10 本机支付沙箱、退款与对账
+
+在私有 .env 中配置随机 `SV_SANDBOX_SECRET`（至少 32 字节），重启 API 后在“我的演示订单”中使用“模拟支付”与“申请沙箱退款”。订单金额来自服务端快照，签名使用本地密钥。沙箱供应商使用独立账本和事务，本节不对接第三方商户，也不使用真实资金。
+
+```powershell
+.\.venv\Scripts\python.exe -B -m SmartVoyage.payments.worker refund
+.\.venv\Scripts\python.exe -B -m SmartVoyage.payments.worker reconcile
+```
+
+退款命令作为独立 worker 常驻。对账命令为只读检查，报告商户未收到回调、金额或商户不符以及退款流水不同步。过期或关单后的迟到支付自动排队退款。已支付订单走退款流程，退款完成后释放库存。模拟支付按钮在本机调用同一验签处理器，测试也可用真实 HTTP 请求投递签名回调至 `POST /payments/sandbox/webhook`。
+
 <a id="architecture"></a>
 
 ## 架构与技术栈

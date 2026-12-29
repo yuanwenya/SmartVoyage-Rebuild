@@ -591,10 +591,21 @@ def order_cards(state):
         try:
             for order in subscriber.get("/orders",state.token):
                 oid = order["id"]
-                status = "已预占" if order["status"]=="reserved" else "已取消"
+                status = {"reserved":"已预占","paid":"已沙箱支付","cancelled":"已取消"}[order["status"]]
+                payment_status = order.get("payment_status")
                 st.write(f'{order["description"]} {order["seat"]} × {order["quantity"]} · '
                          f'{order["total"]} 元 · {status}')
                 st.caption(oid)
+                if payment_status == "refund_pending":
+                    st.caption("退款处理中")
+                if payment_status == "refunded":
+                    st.caption("已退款，退款号 " + order["refund_id"])
+                if order["status"] == "reserved" and st.button("模拟支付",key="pay_"+oid):
+                    subscriber.request(f"/orders/{oid}/sandbox/pay",state.token)
+                    st.rerun()
+                if order["status"] == "paid" and payment_status == "paid" and st.button("申请沙箱退款",key="refund_"+oid):
+                    subscriber.request(f"/orders/{oid}/refund",state.token)
+                    st.rerun()
                 if order["status"]=="reserved" and st.button("取消并释放库存",key="cancel_"+oid):
                     subscriber.request(f"/orders/{oid}/cancel",state.token)
                     st.rerun()

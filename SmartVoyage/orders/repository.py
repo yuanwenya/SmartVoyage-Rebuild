@@ -9,10 +9,14 @@ from SmartVoyage.services.storage import transaction
 def setup():
     sql_dir = Path(__file__).parents[1] / "sql"
     with transaction() as cur:
-        for name in ("e08.sql", "e09.sql"):
+        for name in ("e08.sql", "e09.sql", "e10.sql"):
             for statement in (sql_dir / name).read_text("utf8").split(";"):
                 if statement.strip():
                     cur.execute(statement)
+        cur.execute("SELECT COLUMN_TYPE FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sv_orders' AND COLUMN_NAME='status'")
+        if "'paid'" not in cur.fetchone()["COLUMN_TYPE"]:
+            cur.execute("ALTER TABLE sv_orders MODIFY status ENUM('reserved','cancelled','paid') NOT NULL")
         cur.execute("SELECT 1 FROM information_schema.STATISTICS "
                     "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sv_orders' "
                     "AND INDEX_NAME='orders_due' LIMIT 1")
@@ -40,7 +44,9 @@ def by_run(cur, uid, rid):
 
 
 def recent(cur, uid):
-    cur.execute(DETAIL + "WHERE o.user_id=%s ORDER BY o.created_at DESC LIMIT 20", (uid,))
+    detail = DETAIL.replace("SELECT o.id,", "SELECT p.status AS payment_status,p.refund_id,o.id,",1)
+    cur.execute(detail + "LEFT JOIN sv_payments p ON p.order_id=o.id "
+                "WHERE o.user_id=%s ORDER BY o.created_at DESC LIMIT 20", (uid,))
     return cur.fetchall()
 
 
