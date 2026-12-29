@@ -6,6 +6,7 @@ from unittest.mock import patch, Mock
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from SmartVoyage.orders import repository
+from SmartVoyage.workers import publisher, consumer
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -39,6 +40,30 @@ class ApiTests(unittest.TestCase):
     def delete_product(self, product_id):
         with transaction() as cur:
             cur.execute("DELETE FROM flight_tickets WHERE id=%s", (product_id,))
+
+    def test_order_expires_once(self):
+        q, product_id = self.stock_fixture()
+        rid, body = self.offer(q,self.a)
+        confirmed = self.client.post("/runs/"+rid+"/decision",json=body,headers=self.a).json()
+        oid = confirmed["order_id"]
+        self.assertTrue(oid)
+        with transaction() as cur:
+            cur.execute("SELECT kind FROM sv_order_outbox WHERE order_id=%s", (oid,))
+            self.assertEqual(cur.fetchall(),[{"kind":"reserved"}])
+            cur.execute("UPDATE sv_orders SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=%s",(oid,))
+        publisher.scan_due()
+        publisher.scan_due()
+        with transaction() as cur:
+            cur.execute("SELECT id FROM sv_order_outbox WHERE order_id=%s AND kind='expire'",(oid,))
+            entries = cur.fetchall()
+        self.assertEqual(len(entries),1)
+        self.assertEqual(self.stock(product_id),0)
+        self.assertTrue(consumer.handle(entries[0]["id"]))
+        self.assertTrue(consumer.handle(entries[0]["id"]))
+        self.assertEqual(self.stock(product_id),1)
+        order = self.client.post("/orders/"+oid+"/cancel",headers=self.a).json()
+        self.assertEqual(order["status"],"cancelled")
+        self.assertEqual(self.stock(product_id),1)
 
     def stock(self, product_id):
         with transaction() as cur:
@@ -160,6 +185,9 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.stock(product_id),1)
         with transaction() as cur:
             cur.execute("SELECT id FROM sv_orders WHERE run_id=%s",(rid,))
+            self.assertIsNone(cur.fetchone())
+            cur.execute("SELECT e.id FROM sv_order_outbox e JOIN sv_orders o ON o.id=e.order_id "
+                        "WHERE o.run_id=%s",(rid,))
             self.assertIsNone(cur.fetchone())
 
     def test_quote_limits(self):

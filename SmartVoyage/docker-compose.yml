@@ -37,6 +37,21 @@ services:
     volumes:
       - ./runtime/redis.conf:/etc/redis.conf:ro
     restart: unless-stopped
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${SV_AMQP_USER:-voyage_worker}
+      RABBITMQ_DEFAULT_PASS: ${SV_AMQP_PASSWORD:-smartvoyage-local-demo}
+    ports:
+      - "127.0.0.1:5673:5672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
   milvus:
     image: milvusdb/milvus:v2.5.16
     command: ["milvus", "run", "standalone"]
@@ -57,4 +72,5 @@ services:
       retries: 30
 volumes:
   milvus_data:
+  rabbitmq_data:
   mysql_data:

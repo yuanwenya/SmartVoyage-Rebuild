@@ -1,16 +1,28 @@
 """E08 SQL 操作使用调用方的事务，不自行提交。"""
 from pathlib import Path
+from mysql.connector import Error
 
 from SmartVoyage.query_data.ticket_schema import TICKETS
 from SmartVoyage.services.storage import transaction
 
 
 def setup():
-    sql = (Path(__file__).parents[1] / "sql/e08.sql").read_text("utf8")
+    sql_dir = Path(__file__).parents[1] / "sql"
     with transaction() as cur:
-        for statement in sql.split(";"):
-            if statement.strip():
-                cur.execute(statement)
+        for name in ("e08.sql", "e09.sql"):
+            for statement in (sql_dir / name).read_text("utf8").split(";"):
+                if statement.strip():
+                    cur.execute(statement)
+        cur.execute("SELECT 1 FROM information_schema.STATISTICS "
+                    "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sv_orders' "
+                    "AND INDEX_NAME='orders_due' LIMIT 1")
+        if not cur.fetchone():
+            try:
+                cur.execute("CREATE INDEX orders_due ON sv_orders(status,expires_at,id)")
+            except Error as exc:
+                # 同时启动的另一进程可能已完成同一迁移。
+                if exc.errno != 1061:
+                    raise
 
 
 DETAIL = (
@@ -38,6 +50,17 @@ def by_id(cur, uid, oid, lock=False):
     return cur.fetchone()
 
 
+def expired(cur, oid):
+    # 使用与订单 expires_at 相同的 MySQL UTC 时钟。
+    cur.execute(DETAIL + "WHERE o.id=%s AND o.status='reserved' "
+                "AND o.expires_at <= UTC_TIMESTAMP(6) FOR UPDATE", (oid,))
+    return cur.fetchone()
+
+
+def event(cur, oid, kind):
+    cur.execute("INSERT INTO sv_order_outbox(order_id,kind) VALUES(%s,%s)", (oid,kind))
+
+
 def take(cur, kind, product_id, count):
     table = TICKETS[kind].table
     cur.execute(f"UPDATE {table} SET remaining_seats=remaining_seats-%s "
@@ -63,6 +86,7 @@ def insert(cur, uid, rid, oid, version, spec, goods):
                 (oid,spec["kind"],goods["product_id"],goods["item"],goods["seat"],spec["count"],goods["unit"]))
     cur.execute("INSERT INTO sv_reservations(order_id,status) VALUES(%s,'held')", (oid,))
     cur.execute("INSERT INTO sv_order_requests(run_id,order_id) VALUES(%s,%s)", (rid,oid))
+    event(cur,oid,"reserved")
 
 
 def release(cur, order):
@@ -72,6 +96,7 @@ def release(cur, order):
         raise RuntimeError("预占状态不一致，取消已回滚")
     put_back(cur,order["kind"],order["product_id"],order["quantity"])
     cur.execute("UPDATE sv_orders SET status='cancelled' WHERE id=%s", (order["id"],))
+    event(cur,order["id"],"cancelled")
 
 
 if __name__ == "__main__":

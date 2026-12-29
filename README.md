@@ -29,7 +29,20 @@ API 启动时执行 [四张订单表的迁移](SmartVoyage/sql/e08.sql)。确认
 - `GET /orders` 获取当前用户最近 20 笔订单。
 - `GET /orders/{oid}` 查询一笔订单。
 - `POST /orders/{oid}/cancel` 取消并释放库存。
-- 预占期限已记录，自动到期释放由 E09 接入。独立 CLI 和早期 A2A 模拟示例仍只返回模拟文本。所有样例仅在本地数据库流转。
+- 预占期限为 15 分钟，运行 E09 worker 后自动释放到期库存。独立 CLI 和早期 A2A 模拟示例仍只返回模拟文本。所有样例仅在本地数据库流转。
+
+### E09 事件补发与到期取消
+
+更新依赖后在仓库根目录启动 RabbitMQ，并在独立终端运行 worker。标准 API 启动会完成表迁移。API 在 RabbitMQ 暂停期间仍可把订单和事件提交至 MySQL。
+
+```powershell
+docker compose -f .\SmartVoyage\docker-compose.yml up -d --wait rabbitmq
+.\.venv\Scripts\python.exe -B -m SmartVoyage.workers.run
+```
+
+RabbitMQ 仅在本机开放 5673，默认凭据用于本地教学。可在首次创建 RabbitMQ 数据卷前，通过项目 .env 设置 `SV_AMQP_USER` 和 `SV_AMQP_PASSWORD`。已有数据卷的账号需在 RabbitMQ 中管理。
+
+[发件箱](SmartVoyage/workers/publisher.py) 周期扫描到期订单并重投未确认事件。[消费者](SmartVoyage/workers/consumer.py) 在事务提交后确认消息。同一消息重投时会识别消费记录。到期取消与手工取消共用释放 SQL。默认以 15 分钟预占期限和 worker 扫描频率为准，RabbitMQ 离线期间会积累待处理记录。
 
 <a id="architecture"></a>
 
