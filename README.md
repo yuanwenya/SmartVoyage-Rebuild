@@ -55,6 +55,33 @@ RabbitMQ 仅在本机开放 5673，默认凭据用于本地教学。可在首次
 
 退款命令作为独立 worker 常驻。对账命令为只读检查，报告商户未收到回调、金额或商户不符以及退款流水不同步。过期或关单后的迟到支付自动排队退款。已支付订单走退款流程，退款完成后释放库存。模拟支付按钮在本机调用同一验签处理器，测试也可用真实 HTTP 请求投递签名回调至 `POST /payments/sandbox/webhook`。
 
+### E11 意图识别 LoRA 实验
+
+从数据、训练、评测到应用回退的 [E11 实施记录与 34 步流程图](docs/E11-intent-lora.md)。
+
+默认使用原有网关提示词识别意图和追问。E11 用 156 条自编样本训练本地分类器，按对话分组划分为 101 条训练、19 条验证、36 条测试。数据只包含合成输入。训练基座为 [Qwen2.5-0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B)，训练和推理脚本见 [training](SmartVoyage/training)。
+
+在仓库根目录执行。下列 PyTorch 安装命令适用于本次验证的 Windows NVIDIA 环境，其他环境需选用对应的 PyTorch 2.6.0 安装包。首次训练需要下载基座权重。
+
+```powershell
+uv pip install --python .\.venv\Scripts\python.exe --index-url https://download.pytorch.org/whl/cu118 torch==2.6.0
+uv pip install --python .\.venv\Scripts\python.exe -r .\SmartVoyage\training\requirements.txt
+.\.venv\Scripts\python.exe -m SmartVoyage.training.train --epochs 4 --output SmartVoyage/runtime/intent/e11-v1
+.\.venv\Scripts\python.exe -m SmartVoyage.training.evaluate baseline --output SmartVoyage/runtime/intent/baseline.json
+.\.venv\Scripts\python.exe -m SmartVoyage.training.evaluate lora --adapter SmartVoyage/runtime/intent/e11-v1 --output SmartVoyage/runtime/intent/lora.json
+```
+
+基线命令使用现有模型配置。训练输出应为新目录。报告逐条记录预测、异常类型和耗时。
+
+| 同一批 36 条留出样本 | 原提示词 | LoRA |
+|---|---:|---:|
+| 意图宏 F1 | 1.0000 | 0.5404 |
+| 缺参追问召回 | 15/16 | 12/16 |
+| 误判为订票的比例 | 0/32 | 1/32 |
+| 单条平均耗时 | 7,664.2 ms | 60.6 ms |
+
+基线耗时含网关调用和限流重试，LoRA 耗时为 RTX 3050 上模型载入后的分类耗时。上表评测的是两个分类器各自的原始结果。启用应用侧回退规则后，36 条里有 0 条由该适配器接管，因此保持默认提示词。要复测候选版本，可在进程环境或项目私有 `.env` 中设置 `SV_INTENT_ADAPTER=e11-v1` 并重启。应用只接受概率达到 0.8 的单个、无需追问的只读意图。有会话历史、订票措辞、相对日期或模型异常时走原提示词。清空变量并重启即可回退。
+
 <a id="architecture"></a>
 
 ## 架构与技术栈
