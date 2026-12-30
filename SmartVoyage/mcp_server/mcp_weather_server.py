@@ -10,6 +10,7 @@
 import mysql.connector
 import json
 import os
+from SmartVoyage.deployment.trace import tool_received
 import re
 from datetime import date
 
@@ -117,7 +118,7 @@ def create_weather_mcp_server():
     weather_mcp = FastMCP(name="WeatherTools",
                          instructions="天气查询工具，基于 weather_data 表。",
                          log_level="ERROR",
-                         stateless_http=True, json_response=True, host="127.0.0.1", port=8002)
+                         stateless_http=True, json_response=True, host=os.getenv("SV_BIND_HOST", "127.0.0.1"), port=8002)
 
     # 实例化天气服务对象
     service = WeatherService()
@@ -132,6 +133,7 @@ def create_weather_mcp_server():
         ),
     )
     def query_weather(sql: str) -> str:
+        tool_received(weather_mcp)
         logger.info("收到 query_weather 请求")
         return service.execute_query(sql)
 
@@ -140,6 +142,7 @@ def create_weather_mcp_server():
         description="查询某城市最近的最多30个有记录的日期，可包含历史日期。只需城市，不返回天气详情。",
     )
     def list_weather_dates(city: str) -> str:
+        tool_received(weather_mcp)
         logger.info("收到 list_weather_dates 请求")
         return service.available_dates(city)
 

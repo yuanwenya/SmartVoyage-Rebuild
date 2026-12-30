@@ -82,6 +82,10 @@ uv pip install --python .\.venv\Scripts\python.exe -r .\SmartVoyage\training\req
 
 基线耗时含网关调用和限流重试，LoRA 耗时为 RTX 3050 上模型载入后的分类耗时。上表评测的是两个分类器各自的原始结果。启用应用侧回退规则后，36 条里有 0 条由该适配器接管，因此保持默认提示词。要复测候选版本，可在进程环境或项目私有 `.env` 中设置 `SV_INTENT_ADAPTER=e11-v1` 并重启。应用只接受概率达到 0.8 的单个、无需追问的只读意图。有会话历史、订票措辞、相对日期或模型异常时走原提示词。清空变量并重启即可回退。
 
+### E12 Docker 部署、观测与恢复
+
+[Docker 编排、健康检查、日志关联和备份恢复](docs/E12-deployment.md) · [E12 十步教学与调用流程图](docs/E12-handbook.md)。
+
 <a id="architecture"></a>
 
 ## 架构与技术栈

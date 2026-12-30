@@ -12,15 +12,16 @@ from zoneinfo import ZoneInfo  # 明确使用上海日期。
 from langchain_openai import ChatOpenAI  # 对接兼容 OpenAI 的网关。
 from python_a2a import Message, MessageRole, Task, TaskState, TextContent  # 专家通信协议。
 from SmartVoyage.config import Config  # 沿用 R01 配置。
-from SmartVoyage.create_logger import logger  # 只记录状态，不记录用户正文。
+from SmartVoyage.create_logger import logger
+from SmartVoyage.deployment.trace import event  # 只记录状态，不记录用户正文。
 from SmartVoyage.main_prompts import SmartVoyagePrompts as P  # 复用 R07 提示词。
 from SmartVoyage.utils.transport import MODEL_OPTIONS, TaskClient, service_error  # 沿用超时及错误映射。
 
 conf = Config()  # 这里只共享配置，不保存会话。
 AGENT_URLS = {  # 专家名称与地址的唯一映射。
-    "WeatherQueryAssistant": "http://127.0.0.1:5005",  # 天气
-    "TicketQueryAssistant": "http://127.0.0.1:5006",  # 票务
-    "TicketOrderAssistant": "http://127.0.0.1:5007",  # 模拟订单
+    "WeatherQueryAssistant": os.getenv("SV_WEATHER_A2A_URL", "http://127.0.0.1:5005"),  # 天气
+    "TicketQueryAssistant": os.getenv("SV_TICKET_A2A_URL", "http://127.0.0.1:5006"),  # 票务
+    "TicketOrderAssistant": os.getenv("SV_ORDER_A2A_URL", "http://127.0.0.1:5007"),  # 模拟订单
 }
 
 
@@ -101,6 +102,7 @@ def unpack(reply):
 
 async def send_batch(jobs, client_for, preview, correct=True):
     async def send(job):  # 每个任务对应一个协程。
+        event("a2a.dispatched", task_id=job["task"].id)
         client = client_for(job["agent_name"])  # 由入口决定是否缓存客户端。
         if preview is None or job["intent"] == "order":  # 订单只提交一次，等待最终回执。
             return await client.send_task_async(job["task"])  # 等待 A2A 返回完整 Task。

@@ -1,5 +1,6 @@
 """商户支付流水、回调状态机和退款补偿。"""
 from uuid import uuid4
+from SmartVoyage.deployment.trace import event as log_event
 
 from SmartVoyage.orders import repository
 from SmartVoyage.services.storage import transaction
@@ -76,6 +77,7 @@ def callback(body, signature, provider: Provider):
                     (state,event.event_id,pay["id"]))
         cur.execute("INSERT INTO sv_payment_callbacks(event_id,payment_id) VALUES(%s,%s)",
                     (event.event_id,pay["id"]))
+        log_event("payment.callback_recorded", order_id=oid, payment_id=pay["id"], run_id=order["run_id"])
         return payment(cur,oid)
 
 
@@ -104,6 +106,7 @@ def refund_once(provider: Provider):
                 repository.release(cur,order)
             cur.execute("UPDATE sv_payments SET status='refunded',refund_id=%s,"
                         "refund_attempts=refund_attempts+1,retry_at=NULL WHERE id=%s",(ref,job["id"]))
+    log_event("payment.refund_recorded", order_id=job["order_id"], payment_id=job["id"], run_id=order["run_id"])
     return True
 
 

@@ -1,6 +1,8 @@
+import os
 from SmartVoyage.knowledge.modes import DEFAULT_MODE, Mode
 import json
 import requests
+from SmartVoyage.deployment.trace import tool_headers
 from .ingest import DOCS
 
 
@@ -14,8 +16,8 @@ def lookup(question, mode: Mode = DEFAULT_MODE):
     with requests.Session() as client:
         client.trust_env = False
         # 向本地无状态 MCP 服务显式调用 search_guides。
-        response = client.post("http://127.0.0.1:8004/mcp", timeout=40,
-            headers={"Accept":"application/json, text/event-stream"},
+        response = client.post(os.getenv("SV_KNOWLEDGE_MCP_URL", "http://127.0.0.1:8004/mcp"), timeout=40,
+            headers={"Accept":"application/json, text/event-stream", **tool_headers()},
             json={"jsonrpc":"2.0", "id":1, "method":"tools/call",
                   "params":{"name":"search_guides","arguments":{"question":question, "mode":mode}}})
         response.raise_for_status()

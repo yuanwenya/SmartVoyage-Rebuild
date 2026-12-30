@@ -1,4 +1,5 @@
 """确认后预占演示库存，取消时释放库存。"""
+from SmartVoyage.deployment.trace import event
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -29,7 +30,9 @@ def reserve(uid, rid, quote, decision):
         oid = str(uuid4())
         repository.take(cur,spec["kind"],goods["product_id"],spec["count"])
         repository.insert(cur,uid,rid,oid,quote["version"],spec,goods)
-        return repository.by_id(cur,uid,oid)
+        order = repository.by_id(cur,uid,oid)
+    event("order.created", order_id=oid, run_id=rid)
+    return order
 
 
 def cancel(uid, oid):

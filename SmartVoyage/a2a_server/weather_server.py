@@ -12,14 +12,16 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 from python_a2a import A2AServer, AgentCard, AgentSkill, TaskStatus, TaskState
 
+import os
 from SmartVoyage.config import Config
+from SmartVoyage.deployment.trace import tool_headers, traced_task
 from SmartVoyage.utils.streaming import FINAL_STYLE, model_turn, query_app
 from SmartVoyage.utils.transport import MODEL_OPTIONS, service_error
 from SmartVoyage.create_logger import logger
 from SmartVoyage.utils.errors import failure, publish_error
 from SmartVoyage.utils.format import DateEncoder
 
-MCP_URL = "http://127.0.0.1:8002/mcp"
+MCP_URL = os.getenv("SV_WEATHER_MCP_URL", "http://127.0.0.1:8002/mcp")
 MAX_ROUNDS = 3
 MAX_CALLS = 6
 
@@ -27,7 +29,7 @@ MAX_CALLS = 6
 agent_card = AgentCard(
     name="WeatherQueryAssistant",
     description="查询天气预报和数据库中可查询的日期",
-    url="http://127.0.0.1:5005",
+    url=os.getenv("SV_WEATHER_A2A_URL", "http://127.0.0.1:5005"),
     version="1.1.0",
     capabilities={"streaming": False, "memory": False},
     skills=[
@@ -144,7 +146,7 @@ async def run_weather_agent(model, tools, conversation, error=None, preview=None
 
 async def get_weather(model, conversation, error=None, preview=None):
     # 同一个 MCP 会话贯穿工具发现、执行和可能的后续工具调用。
-    async with streamablehttp_client(MCP_URL) as (read, write, _):
+    async with streamablehttp_client(MCP_URL, headers=tool_headers()) as (read, write, _):
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = await load_mcp_tools(session)
@@ -160,6 +162,7 @@ class WeatherQueryServer(A2AServer):
             temperature=conf.temperature, **MODEL_OPTIONS,
         )
 
+    @traced_task
     def handle_task(self, task, preview=None):
         error = {}  # 每个请求独立保存，任务复用时清除过期状态。
         task.metadata.pop("error", None)
@@ -197,4 +200,4 @@ if __name__ == "__main__":
     print("描述:", agent_card.description)
     for skill in agent_card.skills:
         print(f"- {skill.name}: {skill.description}")
-    query_app(weather_server).run(host="127.0.0.1", port=5005)
+    query_app(weather_server).run(host=os.getenv("SV_BIND_HOST", "127.0.0.1"), port=5005)

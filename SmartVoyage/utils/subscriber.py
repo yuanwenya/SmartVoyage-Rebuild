@@ -1,7 +1,8 @@
+import os
 import json
 import httpx
 
-BASE = "http://127.0.0.1:8010"
+BASE = os.getenv("SV_API_URL", "http://127.0.0.1:8010")
 
 
 def request(path, token="", **body):

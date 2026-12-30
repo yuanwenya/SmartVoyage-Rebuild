@@ -6,7 +6,8 @@ from redis import Redis
 from SmartVoyage.config import Config
 
 conf = Config()  # 先加载项目 .env。
-cache = Redis(host="127.0.0.1", port=6389, password=os.getenv("SV_REDIS_PASSWORD"),  # 仅连接本机 Compose 暴露的端口。
+cache = Redis(host=os.getenv("SV_REDIS_HOST", "127.0.0.1"),
+              port=int(os.getenv("SV_REDIS_PORT", "6389")), password=os.getenv("SV_REDIS_PASSWORD"),  # 仅连接本机 Compose 暴露的端口。
               decode_responses=True, socket_timeout=2, socket_connect_timeout=2)  # Redis 使用独立连接池。
 
 
