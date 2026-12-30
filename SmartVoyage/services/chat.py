@@ -2,6 +2,7 @@
 from SmartVoyage.knowledge.modes import DEFAULT_MODE, Mode
 import asyncio  # 同一批查询并发执行。
 import json  # 解析模型的路由结果。
+import os
 import re  # 去掉模型偶尔输出的 Markdown 围栏。
 import uuid  # 给每个专家任务独立编号。
 from dataclasses import dataclass  # 定义统一业务返回值。
@@ -42,7 +43,7 @@ def history(messages):
     return "\n".join(f"{m['role']}: {m['content']}" for m in messages[-6:])  # 最近三轮。
 
 
-def recognize(llm, previous, prompt):
+def recognize_prompt(llm, previous, prompt):
     raw = (P.intent_prompt() | llm).invoke({  # 提示词先渲染，再发给意图模型。
         "current_date": datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat(),  # 解析“明天”。
         "conversation_history": previous, "query": prompt,  # 历史与当前输入分开。
@@ -57,6 +58,18 @@ def recognize(llm, previous, prompt):
             and isinstance(queries, dict) and isinstance(follow, str)):  # 拦截类型错误的模型输出。
         raise ValueError("意图字段类型错误")  # 防止非法数据进入任务分发。
     return list(dict.fromkeys(intents)), queries, follow.strip()  # 保序去重，避免重复订票。
+
+
+def recognize(llm, previous, prompt):
+    # 默认仍走 R07 提示词。无须安装重型训练依赖。
+    version = os.getenv("SV_INTENT_ADAPTER", "").strip()
+    if version:
+        from SmartVoyage.training.routing import choose
+
+        result = choose(version, previous, prompt)
+        if result is not None:
+            return result
+    return recognize_prompt(llm, previous, prompt)
 
 
 def make_job(index, intent, query, previous):

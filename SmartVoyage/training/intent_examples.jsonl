@@ -1,0 +1,156 @@
+{"split": "train", "dialogue_id": "train-A-1", "previous": "", "question": "北京明天会降雨吗", "label": "A"}
+{"split": "train", "dialogue_id": "train-A-2", "previous": "", "question": "2月4日上海天气", "label": "A"}
+{"split": "train", "dialogue_id": "train-A-3", "previous": "", "question": "杭州后天的温度", "label": "A"}
+{"split": "train", "dialogue_id": "train-A-4", "previous": "", "question": "成都明天带伞吗", "label": "A"}
+{"split": "train", "dialogue_id": "train-A-5", "previous": "", "question": "广州下周一白天如何", "label": "A"}
+{"split": "train", "dialogue_id": "train-A-6", "previous": "", "question": "明天西安最高几度", "label": "A"}
+{"split": "train", "dialogue_id": "train-B-1", "previous": "", "question": "可以查天气吗", "label": "B"}
+{"split": "train", "dialogue_id": "train-B-2", "previous": "", "question": "广州天气咋样", "label": "B"}
+{"split": "train", "dialogue_id": "train-B-3", "previous": "", "question": "今天会有雪吗", "label": "B"}
+{"split": "train", "dialogue_id": "train-B-4", "previous": "", "question": "天气如何", "label": "B"}
+{"split": "train", "dialogue_id": "train-B-5", "previous": "", "question": "给我天气预报", "label": "B"}
+{"split": "train", "dialogue_id": "train-B-6", "previous": "", "question": "厦门几度", "label": "B"}
+{"split": "train", "dialogue_id": "train-C-1", "previous": "", "question": "2月4日查北京到上海的机票", "label": "C"}
+{"split": "train", "dialogue_id": "train-C-2", "previous": "", "question": "明天深圳飞杭州有哪些航班", "label": "C"}
+{"split": "train", "dialogue_id": "train-C-3", "previous": "", "question": "只查广州到重庆后天的余票，不要下单", "label": "C"}
+{"split": "train", "dialogue_id": "train-C-4", "previous": "", "question": "2月6日CA1521商务舱有票吗", "label": "C"}
+{"split": "train", "dialogue_id": "train-C-5", "previous": "", "question": "后天上海飞广州航班多少钱", "label": "C"}
+{"split": "train", "dialogue_id": "train-C-6", "previous": "", "question": "查2月5日南京到厦门的航班", "label": "C"}
+{"split": "train", "dialogue_id": "train-D-1", "previous": "", "question": "我想看看飞机票", "label": "D"}
+{"split": "train", "dialogue_id": "train-D-2", "previous": "", "question": "有飞北京的吗", "label": "D"}
+{"split": "train", "dialogue_id": "train-D-3", "previous": "", "question": "上海飞广州有票吗", "label": "D"}
+{"split": "train", "dialogue_id": "train-D-4", "previous": "", "question": "帮我查明天航班", "label": "D"}
+{"split": "train", "dialogue_id": "train-D-5", "previous": "", "question": "想查航班余票", "label": "D"}
+{"split": "train", "dialogue_id": "train-D-6", "previous": "", "question": "北京到上海机票有哪些", "label": "D"}
+{"split": "train", "dialogue_id": "train-E-1", "previous": "", "question": "查询明天北京到济南高铁", "label": "E"}
+{"split": "train", "dialogue_id": "train-E-2", "previous": "", "question": "2月4日西安到兰州有哪些班车", "label": "E"}
+{"split": "train", "dialogue_id": "train-E-3", "previous": "", "question": "仅查南京到苏州后天的火车票，不要订", "label": "E"}
+{"split": "train", "dialogue_id": "train-E-4", "previous": "", "question": "后天杭州到宁波动车多少钱", "label": "E"}
+{"split": "train", "dialogue_id": "train-E-5", "previous": "", "question": "明天武汉到长沙还有二等座吗", "label": "E"}
+{"split": "train", "dialogue_id": "train-E-6", "previous": "", "question": "2月7日成都到达州列车", "label": "E"}
+{"split": "train", "dialogue_id": "train-F-1", "previous": "", "question": "帮我看看高铁余票", "label": "F"}
+{"split": "train", "dialogue_id": "train-F-2", "previous": "", "question": "明天乘火车", "label": "F"}
+{"split": "train", "dialogue_id": "train-F-3", "previous": "", "question": "有没有到北京的动车", "label": "F"}
+{"split": "train", "dialogue_id": "train-F-4", "previous": "", "question": "查郑州到合肥的火车", "label": "F"}
+{"split": "train", "dialogue_id": "train-F-5", "previous": "", "question": "有动车票么", "label": "F"}
+{"split": "train", "dialogue_id": "train-F-6", "previous": "", "question": "想坐火车去天津", "label": "F"}
+{"split": "train", "dialogue_id": "train-G-1", "previous": "", "question": "查深圳5月1日周杰伦演唱会门票", "label": "G"}
+{"split": "train", "dialogue_id": "train-G-2", "previous": "", "question": "上海6月2日刀郎演出看台有票吗", "label": "G"}
+{"split": "train", "dialogue_id": "train-G-3", "previous": "", "question": "只看5月3日北京李荣浩票价", "label": "G"}
+{"split": "train", "dialogue_id": "train-G-4", "previous": "", "question": "杭州7月22日五月天演唱会余票", "label": "G"}
+{"split": "train", "dialogue_id": "train-G-5", "previous": "", "question": "成都8月3日张学友演唱会门票", "label": "G"}
+{"split": "train", "dialogue_id": "train-G-6", "previous": "", "question": "广州9月2日陈奕迅演出票", "label": "G"}
+{"split": "train", "dialogue_id": "train-H-1", "previous": "", "question": "有没有演出门票", "label": "H"}
+{"split": "train", "dialogue_id": "train-H-2", "previous": "", "question": "查周杰伦演唱会", "label": "H"}
+{"split": "train", "dialogue_id": "train-H-3", "previous": "", "question": "北京的演出有票吗", "label": "H"}
+{"split": "train", "dialogue_id": "train-H-4", "previous": "", "question": "查刀郎演出余票", "label": "H"}
+{"split": "train", "dialogue_id": "train-H-5", "previous": "", "question": "音乐会票多少钱", "label": "H"}
+{"split": "train", "dialogue_id": "train-H-6", "previous": "", "question": "那个演唱会还有票吗", "label": "H"}
+{"split": "train", "dialogue_id": "train-I-1", "previous": "", "question": "推荐成都的景点", "label": "I"}
+{"split": "train", "dialogue_id": "train-I-2", "previous": "", "question": "星桥园几点开门", "label": "I"}
+{"split": "train", "dialogue_id": "train-I-3", "previous": "", "question": "青杉湿地观鸟路线", "label": "I"}
+{"split": "train", "dialogue_id": "train-I-4", "previous": "", "question": "上海有哪些可逛的博物馆", "label": "I"}
+{"split": "train", "dialogue_id": "train-I-5", "previous": "", "question": "杭州有哪些适合散步的地方", "label": "I"}
+{"split": "train", "dialogue_id": "train-I-6", "previous": "", "question": "星桥园周一开放吗", "label": "I"}
+{"split": "train", "dialogue_id": "train-J-1", "previous": "", "question": "从北京去上海，2月4日出发两天，单人总预算3000，想看展", "label": "J"}
+{"split": "train", "dialogue_id": "train-J-2", "previous": "", "question": "从上海到杭州，2月6日玩三天，预算2000元，偏自然", "label": "J"}
+{"split": "train", "dialogue_id": "train-J-3", "previous": "", "question": "2月8日从深圳到广州一日游，预算600元", "label": "J"}
+{"split": "train", "dialogue_id": "train-J-4", "previous": "", "question": "2月5日南京到苏州，3天预算1200，想看园林", "label": "J"}
+{"split": "train", "dialogue_id": "train-J-5", "previous": "", "question": "2月1日从厦门到福州玩2天，预算900元", "label": "J"}
+{"split": "train", "dialogue_id": "train-J-6", "previous": "", "question": "从沈阳到大连，3月8日起玩三天预算2000", "label": "J"}
+{"split": "train", "dialogue_id": "train-K-1", "previous": "", "question": "给我安排一个假期旅行", "label": "K"}
+{"split": "train", "dialogue_id": "train-K-2", "previous": "", "question": "想去杭州玩三天", "label": "K"}
+{"split": "train", "dialogue_id": "train-K-3", "previous": "", "question": "帮我做个两天行程", "label": "K"}
+{"split": "train", "dialogue_id": "train-K-4", "previous": "", "question": "规划亲子旅行，预算1500元", "label": "K"}
+{"split": "train", "dialogue_id": "train-K-5", "previous": "", "question": "从北京去上海玩", "label": "K"}
+{"split": "train", "dialogue_id": "train-K-6", "previous": "", "question": "去成都玩几天怎么安排", "label": "K"}
+{"split": "train", "dialogue_id": "train-L-1", "previous": "", "question": "模拟预订航班 2月4日 CA1521 商务舱两张", "label": "L"}
+{"split": "train", "dialogue_id": "train-L-2", "previous": "", "question": "订明天北京到济南G101二等座两张", "label": "L"}
+{"split": "train", "dialogue_id": "train-L-3", "previous": "", "question": "请模拟订2月8日深圳到广州D1801二等座1张", "label": "L"}
+{"split": "train", "dialogue_id": "train-L-4", "previous": "", "question": "确定预订2月4日CA101经济舱一张", "label": "L"}
+{"split": "train", "dialogue_id": "train-L-5", "previous": "", "question": "模拟预订上海6月2日刀郎演出看台一张", "label": "L"}
+{"split": "train", "dialogue_id": "train-L-6", "previous": "", "question": "请下单2月6日MU502经济舱两张", "label": "L"}
+{"split": "train", "dialogue_id": "train-M-1", "previous": "", "question": "帮我订张机票", "label": "M"}
+{"split": "train", "dialogue_id": "train-M-2", "previous": "", "question": "我要预订火车票", "label": "M"}
+{"split": "train", "dialogue_id": "train-M-3", "previous": "", "question": "请下单那场演出门票", "label": "M"}
+{"split": "train", "dialogue_id": "train-M-4", "previous": "", "question": "帮我抢两张票", "label": "M"}
+{"split": "train", "dialogue_id": "train-M-5", "previous": "", "question": "模拟预订 明天去广州", "label": "M"}
+{"split": "train", "dialogue_id": "train-M-6", "previous": "", "question": "帮我买一张动车票", "label": "M"}
+{"split": "train", "dialogue_id": "train-N-1", "previous": "", "question": "用Python写归并排序", "label": "N"}
+{"split": "train", "dialogue_id": "train-N-2", "previous": "", "question": "翻译这句话", "label": "N"}
+{"split": "train", "dialogue_id": "train-N-3", "previous": "", "question": "你好", "label": "N"}
+{"split": "train", "dialogue_id": "train-N-4", "previous": "", "question": "量子物理是什么", "label": "N"}
+{"split": "train", "dialogue_id": "train-N-5", "previous": "", "question": "写首诗", "label": "N"}
+{"split": "train", "dialogue_id": "train-N-6", "previous": "", "question": "平方根怎么算", "label": "N"}
+{"split": "train", "dialogue_id": "train-O-1", "previous": "", "question": "北京明天天气，顺便查明天北京飞上海的航班", "label": "O"}
+{"split": "train", "dialogue_id": "train-O-2", "previous": "", "question": "今晚广州天气以及2月5日广州到上海机票", "label": "O"}
+{"split": "train", "dialogue_id": "train-O-3", "previous": "", "question": "后天成都的天气及同日成都飞杭州的航班", "label": "O"}
+{"split": "train", "dialogue_id": "train-O-4", "previous": "", "question": "2月6日上海天气并查询同日上海飞北京机票", "label": "O"}
+{"split": "train", "dialogue_id": "train-P-1", "previous": "", "question": "明天济南天气和北京到济南的高铁", "label": "P"}
+{"split": "train", "dialogue_id": "train-P-2", "previous": "", "question": "查2月5日苏州天气和当天南京到苏州的车票", "label": "P"}
+{"split": "train", "dialogue_id": "train-P-3", "previous": "", "question": "后天西安天气和西安到兰州当天火车", "label": "P"}
+{"split": "train", "dialogue_id": "train-P-4", "previous": "", "question": "明天成都降雨吗 顺便看看当天成都去达州动车", "label": "P"}
+{"split": "validation", "dialogue_id": "validation-A-1", "previous": "", "question": "明日贵阳需要穿棉服吗", "label": "A"}
+{"split": "validation", "dialogue_id": "validation-B-1", "previous": "", "question": "这几天气温会变吗", "label": "B"}
+{"split": "validation", "dialogue_id": "validation-C-1", "previous": "", "question": "帮我比较3月4日乌鲁木齐去兰州的飞机票", "label": "C"}
+{"split": "validation", "dialogue_id": "validation-D-1", "previous": "", "question": "搜一搜哈尔滨的航班", "label": "D"}
+{"split": "validation", "dialogue_id": "validation-E-1", "previous": "", "question": "看看3月8日从南昌出发去九江的列车", "label": "E"}
+{"split": "validation", "dialogue_id": "validation-F-1", "previous": "", "question": "我到福州坐动车要多少钱", "label": "F"}
+{"split": "validation", "dialogue_id": "validation-G-1", "previous": "", "question": "查询4月6日海口王菲演唱会余票", "label": "G"}
+{"split": "validation", "dialogue_id": "validation-H-1", "previous": "", "question": "周末有话剧能买票吗", "label": "H"}
+{"split": "validation", "dialogue_id": "validation-I-1", "previous": "", "question": "南昌市有哪些古迹", "label": "I"}
+{"split": "validation", "dialogue_id": "validation-J-1", "previous": "", "question": "4月2日从常州到无锡玩两天，限800块钱", "label": "J"}
+{"split": "validation", "dialogue_id": "validation-K-1", "previous": "", "question": "帮我定一个旅行的详细日程", "label": "K"}
+{"split": "validation", "dialogue_id": "validation-L-1", "previous": "", "question": "帮我预订3月5日航班ZH180经济舱一张", "label": "L"}
+{"split": "validation", "dialogue_id": "validation-M-1", "previous": "", "question": "我要订音乐会门票两张", "label": "M"}
+{"split": "validation", "dialogue_id": "validation-N-1", "previous": "", "question": "给我讲讲牛顿第三定律", "label": "N"}
+{"split": "validation", "dialogue_id": "validation-O-1", "previous": "", "question": "明天海口温度以及海口去南宁的航班", "label": "O"}
+{"split": "validation", "dialogue_id": "validation-P-1", "previous": "", "question": "明天大连天气和沈阳到大连动车余票", "label": "P"}
+{"split": "test", "dialogue_id": "test-A-1", "previous": "", "question": "4月5日昆明白天有大风吗", "label": "A"}
+{"split": "test", "dialogue_id": "test-A-2", "previous": "", "question": "请查后天三亚最高温度", "label": "A"}
+{"split": "test", "dialogue_id": "test-B-1", "previous": "", "question": "今朝刮不刮风", "label": "B"}
+{"split": "test", "dialogue_id": "test-B-2", "previous": "", "question": "给我看看青岛预报", "label": "B"}
+{"split": "test", "dialogue_id": "test-C-1", "previous": "", "question": "4月5日宁波飞太原经济舱余票，仅查询", "label": "C"}
+{"split": "test", "dialogue_id": "test-C-2", "previous": "", "question": "看看4月6日呼和浩特到银川的直飞机票", "label": "C"}
+{"split": "test", "dialogue_id": "test-D-1", "previous": "", "question": "查一下出发去长沙的飞机", "label": "D"}
+{"split": "test", "dialogue_id": "test-D-2", "previous": "", "question": "温州飞兰州多贵", "label": "D"}
+{"split": "test", "dialogue_id": "test-E-1", "previous": "", "question": "只查询4月8日石家庄至保定二等座", "label": "E"}
+{"split": "test", "dialogue_id": "test-E-2", "previous": "", "question": "4月9日重庆开往宜昌的列车车次", "label": "E"}
+{"split": "test", "dialogue_id": "test-F-1", "previous": "", "question": "合肥去蚌埠动车票价", "label": "F"}
+{"split": "test", "dialogue_id": "test-F-2", "previous": "", "question": "后天去漳州有动车吗", "label": "F"}
+{"split": "test", "dialogue_id": "test-G-1", "previous": "", "question": "查5月9日泉州薛之谦的演出票", "label": "G"}
+{"split": "test", "dialogue_id": "test-G-2", "previous": "", "question": "大连5月6日张信哲演唱会内场余票", "label": "G"}
+{"split": "test", "dialogue_id": "test-H-1", "previous": "", "question": "陈奕迅的演出票还有吗", "label": "H"}
+{"split": "test", "dialogue_id": "test-H-2", "previous": "", "question": "查南京演唱会票档", "label": "H"}
+{"split": "test", "dialogue_id": "test-I-1", "previous": "", "question": "台州有没有适合拍照的海边景点", "label": "I"}
+{"split": "test", "dialogue_id": "test-I-2", "previous": "", "question": "想看星桥园的步行攻略", "label": "I"}
+{"split": "test", "dialogue_id": "test-J-1", "previous": "", "question": "从东莞出发去珠海玩两天，5月8日开始，单人预算1800元", "label": "J"}
+{"split": "test", "dialogue_id": "test-J-2", "previous": "", "question": "5月10日广州到佛山三日游，预算1000元，喜欢美食", "label": "J"}
+{"split": "test", "dialogue_id": "test-K-1", "previous": "", "question": "我想去南宁玩几天，帮我安排", "label": "K"}
+{"split": "test", "dialogue_id": "test-K-2", "previous": "", "question": "从东莞到珠海规划两天一夜", "label": "K"}
+{"split": "test", "dialogue_id": "test-L-1", "previous": "", "question": "确认模拟预订4月6日MF801头等舱三张", "label": "L"}
+{"split": "test", "dialogue_id": "test-L-2", "previous": "", "question": "给我模拟预订5月9日泉州薛之谦演唱会内场一张", "label": "L"}
+{"split": "test", "dialogue_id": "test-M-1", "previous": "", "question": "帮我买一张飞机票去青岛", "label": "M"}
+{"split": "test", "dialogue_id": "test-M-2", "previous": "", "question": "把两张演出票订下来", "label": "M"}
+{"split": "test", "dialogue_id": "test-N-1", "previous": "", "question": "圆周率前五位是什么", "label": "N"}
+{"split": "test", "dialogue_id": "test-N-2", "previous": "", "question": "中文怎么说行星", "label": "N"}
+{"split": "test", "dialogue_id": "test-O-1", "previous": "", "question": "4月7日泉州天气以及当天泉州去郑州机票", "label": "O"}
+{"split": "test", "dialogue_id": "test-P-1", "previous": "", "question": "5月4日烟台天气和当天青岛到烟台的火车", "label": "P"}
+{"split": "train", "dialogue_id": "train-dialogue-138", "previous": "", "question": "查查天气", "label": "B"}
+{"split": "train", "dialogue_id": "train-dialogue-138", "previous": "user: 查查天气", "question": "我在烟台", "label": "B"}
+{"split": "train", "dialogue_id": "train-dialogue-138", "previous": "user: 查查天气\nuser: 我在烟台", "question": "明天的", "label": "A"}
+{"split": "train", "dialogue_id": "train-dialogue-141", "previous": "", "question": "有高铁吗", "label": "F"}
+{"split": "train", "dialogue_id": "train-dialogue-141", "previous": "user: 有高铁吗", "question": "从武汉到长沙", "label": "F"}
+{"split": "train", "dialogue_id": "train-dialogue-141", "previous": "user: 有高铁吗\nuser: 从武汉到长沙", "question": "查明天", "label": "E"}
+{"split": "train", "dialogue_id": "train-dialogue-144", "previous": "", "question": "有机票吗", "label": "D"}
+{"split": "train", "dialogue_id": "train-dialogue-144", "previous": "user: 有机票吗", "question": "哈尔滨到天津", "label": "D"}
+{"split": "train", "dialogue_id": "train-dialogue-144", "previous": "user: 有机票吗\nuser: 哈尔滨到天津", "question": "明晚的", "label": "C"}
+{"split": "validation", "dialogue_id": "validation-dialogue-147", "previous": "", "question": "能查预报吗", "label": "B"}
+{"split": "validation", "dialogue_id": "validation-dialogue-147", "previous": "user: 能查预报吗", "question": "我在威海", "label": "B"}
+{"split": "validation", "dialogue_id": "validation-dialogue-147", "previous": "user: 能查预报吗\nuser: 我在威海", "question": "看周末", "label": "A"}
+{"split": "test", "dialogue_id": "test-dialogue-150", "previous": "", "question": "想查天气", "label": "B"}
+{"split": "test", "dialogue_id": "test-dialogue-150", "previous": "user: 想查天气", "question": "珠海的", "label": "B"}
+{"split": "test", "dialogue_id": "test-dialogue-150", "previous": "user: 想查天气\nuser: 珠海的", "question": "明天白天", "label": "A"}
+{"split": "test", "dialogue_id": "test-dialogue-153", "previous": "", "question": "想查机票", "label": "D"}
+{"split": "test", "dialogue_id": "test-dialogue-153", "previous": "user: 想查机票", "question": "丽江飞昆明", "label": "D"}
+{"split": "test", "dialogue_id": "test-dialogue-153", "previous": "user: 想查机票\nuser: 丽江飞昆明", "question": "后天出发", "label": "C"}
