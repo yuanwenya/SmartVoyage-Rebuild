@@ -11,6 +11,7 @@ from SmartVoyage.services import chat, session, events
 from SmartVoyage.orders import service as orders
 from SmartVoyage.services.storage import transaction
 from SmartVoyage.create_logger import logger
+from SmartVoyage.deployment.trace import event, span
 
 router = APIRouter(tags=["会话与运行"])
 slots = BoundedSemaphore(8)  # 保留 E01 全局并发上限，Redis 另按用户控制频率。
@@ -34,6 +35,12 @@ def list_messages(sid: UUID, uid: str = Depends(identity)):
 
 
 def execute(uid, sid, rid, prompt, resume=False, mode: Mode = DEFAULT_MODE, decision=None):
+    with span(session_id=sid, run_id=rid):
+        return execute_run(uid, sid, rid, prompt, resume, mode, decision)
+
+
+def execute_run(uid, sid, rid, prompt, resume, mode, decision):
+    event("run.started")
     thread_id = f"{uid}:{rid}"  # 每轮独立，身份和编号来自服务器。
     try:
         if not resume:
@@ -50,8 +57,10 @@ def execute(uid, sid, rid, prompt, resume=False, mode: Mode = DEFAULT_MODE, deci
             # 持久化暂停事件后释放后台名额，保留 SQLite 检查点。
             with transaction() as cur:
                 events.record(cur,rid,"quote",quote=answer.quote,text=answer.text,agents=answer.agents)
+            event("run.awaiting_confirmation")
             return
-        session.transition(uid, sid, rid, answer)  # 保存最终回答和状态。
+        session.transition(uid, sid, rid, answer)
+        event("run.finished")  # 保存最终回答和状态。
         try:
             discard(thread_id)  # 终态事务提交后才清理图状态。
         except Exception as exc:
@@ -76,7 +85,8 @@ def create_run(body: RunRequest, background: BackgroundTasks, response: Response
     if not slots.acquire(blocking=False):  # 无空位则立即拒绝，不阻塞请求线程。
         raise HTTPException(429, "后台繁忙")
     try:
-        rid, sid = session.enqueue(uid, body)  # 写入会话、运行与用户消息。
+        rid, sid = session.enqueue(uid, body)
+        event("run.queued", run_id=rid, session_id=sid)  # 写入会话、运行与用户消息。
         background.add_task(execute, uid, sid, rid, body.prompt, mode=body.mode)  # 后台只携带身份编号，不传密码或令牌。
     except Exception:
         slots.release()  # 登记失败时后台无法释放，必须在这里释放。

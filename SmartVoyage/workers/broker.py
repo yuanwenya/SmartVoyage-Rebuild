@@ -17,7 +17,8 @@ def connect():
         os.getenv("SV_AMQP_PASSWORD", "smartvoyage-local-demo"),
     )
     return pika.BlockingConnection(pika.ConnectionParameters(
-        host="127.0.0.1", port=5673, credentials=credentials,
+        host=os.getenv("SV_AMQP_HOST", "127.0.0.1"),
+        port=int(os.getenv("SV_AMQP_PORT", "5673")), credentials=credentials,
         heartbeat=30, socket_timeout=3, stack_timeout=6, blocked_connection_timeout=5,
     ))
 

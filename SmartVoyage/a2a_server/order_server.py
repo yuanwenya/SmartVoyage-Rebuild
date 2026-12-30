@@ -21,17 +21,19 @@ from python_a2a import (
     Task, TaskState, TaskStatus, TextContent, run_server,
 )
 
+import os
 from SmartVoyage.config import Config
+from SmartVoyage.deployment.trace import tool_headers, traced_task
 from SmartVoyage.utils.transport import MODEL_OPTIONS, service_error, TaskClient
 from SmartVoyage.create_logger import logger
 from SmartVoyage.utils.errors import publish_error
 from SmartVoyage.utils.format import DateEncoder
 
-MCP_URL = "http://127.0.0.1:8003/mcp"
-TICKET_URL = "http://127.0.0.1:5006"
+MCP_URL = os.getenv("SV_ORDER_MCP_URL", "http://127.0.0.1:8003/mcp")
+TICKET_URL = os.getenv("SV_TICKET_A2A_URL", "http://127.0.0.1:5006")
 agent_card = AgentCard(
     name="TicketOrderAssistant", description="查余票后模拟订票，不出票、不支付",
-    url="http://127.0.0.1:5007", version="1.1.0",
+    url=os.getenv("SV_ORDER_A2A_URL", "http://127.0.0.1:5007"), version="1.1.0",
     capabilities={"streaming": False, "memory": False},
     skills=[
         AgentSkill(name="order_train", description="模拟预订火车票",
@@ -133,12 +135,12 @@ async def run_order_agent(model, tools, query, rows):
         observation = "".join(part.get("text", "") for part in observation if isinstance(part, dict))
     if not isinstance(observation, str) or not observation.startswith("【模拟】"):
         raise RuntimeError("未获得有效的模拟回执")
-    logger.info("工具 %s 参数 %s 回执 %s", action.tool, action.tool_input, observation)
+    logger.info("模拟订票工具执行完成 %s", action.tool)
     return TaskState.COMPLETED, observation
 
 
 async def order_tickets(model, query, rows):
-    async with streamablehttp_client(MCP_URL) as (read, write, _):
+    async with streamablehttp_client(MCP_URL, headers=tool_headers()) as (read, write, _):
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = await load_mcp_tools(session)
@@ -227,6 +229,7 @@ class TicketOrderServer(A2AServer):
                             if len(self._orders) <= 256:
                                 break
 
+    @traced_task
     def _execute(self, task):
         task.metadata.pop("error", None)
         error = {}
@@ -260,4 +263,4 @@ if __name__ == "__main__":
     print(agent_card.name, agent_card.description, agent_card.url)
     for skill in agent_card.skills:
         print(skill.name, skill.description)
-    run_server(server, host="127.0.0.1", port=5007)
+    run_server(server, host=os.getenv("SV_BIND_HOST", "127.0.0.1"), port=5007)

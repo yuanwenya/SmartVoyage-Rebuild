@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!SmartVoyage/
+!SmartVoyage/**
+SmartVoyage/.env*
+SmartVoyage/config.ini*
+SmartVoyage/**/__pycache__
+SmartVoyage/**/*.pyc
+SmartVoyage/runtime
+SmartVoyage/logs
+SmartVoyage/test
+SmartVoyage/docker/volumes

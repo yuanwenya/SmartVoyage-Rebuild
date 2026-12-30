@@ -1,3 +1,5 @@
+import os
+from SmartVoyage.deployment.trace import traced_tool
 """R05 票务 MCP：保留 SQL 入口，同时提供结构化实时查询。"""
 import json
 import hashlib
@@ -126,9 +128,9 @@ def query_tickets(sql: str) -> str:
 
 def create_ticket_mcp_server():
     server = FastMCP(name="TicketTools", instructions="只读票务查询",
-                     stateless_http=True, json_response=True, host="127.0.0.1", port=8001, log_level="ERROR")
-    server.tool(name="query_tickets", description="输入单表 SELECT，查本地机票、演出、车次样例。完整火车区间和日期转实时。")(query_tickets)
-    server.tool(name="query_realtime_tickets", description="查实时火车票。明确站名、YYYY-MM-DD、可选席别。")(query_realtime_tickets)
+                     stateless_http=True, json_response=True, host=os.getenv("SV_BIND_HOST", "127.0.0.1"), port=8001, log_level="ERROR")
+    server.tool(name="query_tickets", description="输入单表 SELECT，查本地机票、演出、车次样例。完整火车区间和日期转实时。")(traced_tool(server, query_tickets))
+    server.tool(name="query_realtime_tickets", description="查实时火车票。明确站名、YYYY-MM-DD、可选席别。")(traced_tool(server, query_realtime_tickets))
     logger.info("%s %s http://127.0.0.1:8001/mcp", server.name, server.instructions)
     return server
 

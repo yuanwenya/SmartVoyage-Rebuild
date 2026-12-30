@@ -12,7 +12,9 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 from python_a2a import A2AServer, AgentCard, AgentSkill, TaskState, TaskStatus
 
+import os
 from SmartVoyage.config import Config
+from SmartVoyage.deployment.trace import tool_headers, traced_task
 from SmartVoyage.query_data.ticket_schema import TICKET_COLUMNS_TEXT as table_schema_string
 from SmartVoyage.utils.streaming import FINAL_STYLE, model_turn, query_app
 from SmartVoyage.utils.transport import MODEL_OPTIONS, service_error
@@ -20,14 +22,14 @@ from SmartVoyage.create_logger import logger
 from SmartVoyage.utils.errors import failure, publish_error
 from SmartVoyage.utils.format import DateEncoder
 
-MCP_URL = "http://127.0.0.1:8001/mcp"
+MCP_URL = os.getenv("SV_TICKET_MCP_URL", "http://127.0.0.1:8001/mcp")
 # 与 R04 一致，最多执行三轮、六次工具调用，额外保留一次模型总结。
 MAX_ROUNDS = 3
 MAX_CALLS = 6
 
 agent_card = AgentCard(
     name="TicketQueryAssistant", description="查询机票、演唱会和火车票",
-    url="http://127.0.0.1:5006", version="1.1.0",
+    url=os.getenv("SV_TICKET_A2A_URL", "http://127.0.0.1:5006"), version="1.1.0",
     capabilities={"streaming": False, "memory": False},
     skills=[
         AgentSkill(name="query_tickets", description="查本地票务，完整火车区间转实时",
@@ -214,7 +216,7 @@ async def run_ticket_agent(model, tools, conversation, ticket_rows=None, error=N
 
 
 async def get_ticket_info(model, conversation, ticket_rows=None, error=None, preview=None):
-    async with streamablehttp_client(MCP_URL) as (read, write, _):
+    async with streamablehttp_client(MCP_URL, headers=tool_headers()) as (read, write, _):
         async with ClientSession(read, write) as session:
             await session.initialize()
             # 工具发现和所有轮次共用当前会话，循环结束后再释放连接。
@@ -232,6 +234,7 @@ class TicketQueryServer(A2AServer):
             temperature=0.1, **MODEL_OPTIONS,
         )
 
+    @traced_task
     def handle_task(self, task, preview=None):
         ticket_rows = []  # 每个任务独立保存，不能使用实例级共享列表。
         error = {}  # 每个请求独立保存，任务复用时清除过期状态。
@@ -272,4 +275,4 @@ if __name__ == "__main__":
     print("票务服务", agent_card.name, agent_card.url, agent_card.description)
     for skill in agent_card.skills:
         print(skill.name, skill.description)
-    query_app(server).run(host="127.0.0.1", port=5006)
+    query_app(server).run(host=os.getenv("SV_BIND_HOST", "127.0.0.1"), port=5006)

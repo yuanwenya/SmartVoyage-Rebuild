@@ -37,7 +37,7 @@ class ErrorTests(unittest.TestCase):
 
     def test_mcp_to_parent(self):
         @asynccontextmanager
-        async def session(*args):
+        async def session(*args, **kwargs):
             async with create_connected_server_and_client_session(create_ticket_mcp_server()) as client:
                 yield client, None, None
 

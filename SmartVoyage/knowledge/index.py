@@ -1,3 +1,4 @@
+import os
 import hashlib
 import json
 from uuid import uuid4
@@ -11,7 +12,7 @@ ACTIVE = DOCS.parents[1] / "runtime" / "knowledge.json"
 def milvus(action, name, **params):
     with requests.Session() as client:
         client.trust_env = False
-        r = client.post("http://127.0.0.1:19530/v2/vectordb/" + action,
+        r = client.post(os.getenv("SV_MILVUS_URL", "http://127.0.0.1:19530").rstrip("/") + "/v2/vectordb/" + action,
                         json=dict(collectionName=name, **params), timeout=30)
         r.raise_for_status()
         body = r.json()

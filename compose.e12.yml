@@ -1,0 +1,203 @@
+name: smartvoyage-e12
+
+x-app: &app
+  image: smartvoyage-e12:local
+  pull_policy: never
+  init: true
+  env_file: ${SV_DEPLOY_ENV_FILE:-./SmartVoyage/.env}
+  environment:
+    MYSQL_HOST: mysql
+    MYSQL_PORT: "3306"
+    MYSQL_DATABASE: travel_rag
+    MYSQL_ROOT_PASSWORD: ""
+    SV_BIND_HOST: 0.0.0.0
+    SV_REDIS_HOST: redis
+    SV_REDIS_PORT: "6379"
+    SV_AMQP_HOST: rabbitmq
+    SV_AMQP_PORT: "5672"
+    SV_MILVUS_URL: http://milvus:19530
+    SV_API_URL: http://api:8010
+    SV_KNOWLEDGE_MCP_URL: http://knowledge-mcp:8004/mcp
+    SV_WEATHER_MCP_URL: http://weather-mcp:8002/mcp
+    SV_TICKET_MCP_URL: http://ticket-mcp:8001/mcp
+    SV_ORDER_MCP_URL: http://order-mcp:8003/mcp
+    SV_WEATHER_A2A_URL: http://weather-a2a:5005
+    SV_TICKET_A2A_URL: http://ticket-a2a:5006
+    SV_ORDER_A2A_URL: http://order-a2a:5007
+    SV_LOG_JSON: "1"
+    SV_INTENT_ADAPTER: ""
+    LOG_FILE: /app/SmartVoyage/runtime/service.log
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+  restart: unless-stopped
+
+x-probe: &probe
+  interval: 5s
+  timeout: 5s
+  retries: 24
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER:?set MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD}
+      MYSQL_DATABASE: travel_rag
+      SV_READER_PASSWORD: ${SV_READER_PASSWORD:?set SV_READER_PASSWORD}
+    volumes:
+      - mysql:/var/lib/mysql
+      - ./SmartVoyage/docker/mysql-init/00_init.sql:/docker-entrypoint-initdb.d/00_init.sql:ro
+      - ./SmartVoyage/docker/e12-reader.sh:/docker-entrypoint-initdb.d/10_reader.sh:ro
+    healthcheck:
+      <<: *probe
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1
+          -u "$$MYSQL_USER" -D travel_rag -Nse 'SELECT id FROM train_tickets LIMIT 1'
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDISCLI_AUTH: ${SV_REDIS_PASSWORD:?set SV_REDIS_PASSWORD}
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        case "$$REDISCLI_AUTH" in (*[!a-zA-Z0-9]*|'') exit 1;; esac
+        [ "$${#REDISCLI_AUTH}" -ge 32 ]
+        printf 'requirepass %s\nsave ""\nappendonly no\n' "$$REDISCLI_AUTH" > /tmp/sv-redis.conf
+        exec redis-server /tmp/sv-redis.conf
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "redis-cli", "ping"]
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${SV_AMQP_USER:-voyage_worker}
+      RABBITMQ_DEFAULT_PASS: ${SV_AMQP_PASSWORD:?set SV_AMQP_PASSWORD}
+    volumes: [rabbit:/var/lib/rabbitmq]
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+  milvus:
+    image: milvusdb/milvus:v2.5.16
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+    volumes:
+      - milvus:/var/lib/milvus
+      - ./SmartVoyage/docker/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9091/healthz"]
+
+  migrate:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.deployment.migrate"]
+    restart: "no"
+    depends_on:
+      mysql: {condition: service_healthy}
+
+  weather-mcp:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.mcp_server.mcp_weather_server"]
+    depends_on: {migrate: {condition: service_completed_successfully}}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-m", "SmartVoyage.utils.check_services", "8002"]
+  ticket-mcp:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.mcp_server.mcp_ticket_server"]
+    depends_on: {migrate: {condition: service_completed_successfully}, redis: {condition: service_healthy}}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-m", "SmartVoyage.utils.check_services", "8001"]
+  order-mcp:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.mcp_server.mcp_order_server"]
+    depends_on: {migrate: {condition: service_completed_successfully}}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-m", "SmartVoyage.utils.check_services", "8003"]
+  knowledge-mcp:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.mcp_server.mcp_knowledge_server"]
+    volumes: [knowledge:/app/SmartVoyage/runtime]
+    depends_on: {milvus: {condition: service_healthy}}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-m", "SmartVoyage.utils.check_services", "8004"]
+  index:
+    <<: *app
+    profiles: [tools]
+    command: ["python", "-m", "SmartVoyage.knowledge.index"]
+    restart: "no"
+    volumes: [knowledge:/app/SmartVoyage/runtime]
+    depends_on: {milvus: {condition: service_healthy}}
+
+  weather-a2a:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.a2a_server.weather_server"]
+    depends_on: {weather-mcp: {condition: service_healthy}}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-m", "SmartVoyage.utils.check_services", "5005"]
+  ticket-a2a:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.a2a_server.ticket_server"]
+    depends_on: {ticket-mcp: {condition: service_healthy}}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-m", "SmartVoyage.utils.check_services", "5006"]
+  order-a2a:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.a2a_server.order_server"]
+    depends_on: {order-mcp: {condition: service_healthy}, ticket-a2a: {condition: service_healthy}}
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-m", "SmartVoyage.utils.check_services", "5007"]
+
+  api:
+    <<: *app
+    build: .
+    volumes: [checkpoints:/app/SmartVoyage/runtime]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      weather-a2a: {condition: service_healthy}
+      ticket-a2a: {condition: service_healthy}
+      order-a2a: {condition: service_healthy}
+      knowledge-mcp: {condition: service_healthy}
+    ports: ["127.0.0.1:${SV_PUBLIC_API_PORT:-8010}:8010"]
+    stop_grace_period: 45s
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8010/ready', timeout=4).close()"]
+  web:
+    <<: *app
+    command: ["streamlit", "run", "SmartVoyage/app.py", "--server.address=0.0.0.0", "--server.headless=true"]
+    depends_on: {api: {condition: service_healthy}}
+    ports: ["127.0.0.1:${SV_PUBLIC_WEB_PORT:-8501}:8501"]
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "-m", "SmartVoyage.utils.check_services", "8501"]
+  worker:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.workers.run"]
+    depends_on: {migrate: {condition: service_completed_successfully}, rabbitmq: {condition: service_healthy}}
+  refund:
+    <<: *app
+    command: ["python", "-m", "SmartVoyage.payments.worker", "refund"]
+    depends_on: {migrate: {condition: service_completed_successfully}}
+volumes:
+  mysql:
+  rabbit:
+  milvus:
+  knowledge:
+  checkpoints:
